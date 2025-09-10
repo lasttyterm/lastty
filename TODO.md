@@ -2,9 +2,9 @@
 
 #### Project Setup
 
-- [ ] Initialize Go module with proper structure
-- [ ] Set up OpenGL context management (using go-gl/gl)
-- [ ] Implement basic window creation (using go-gl/glfw)
+- [x] Initialize Go module with proper structure
+- [x] Set up OpenGL context management (using go-gl/gl)
+- [x] Implement basic window creation (using go-gl/glfw)
 - [ ] Create mruby binding infrastructure
 - [ ] Set up build system and CI/CD
 
@@ -75,7 +75,7 @@
 - [ ] Tab drag-and-drop reordering
 - [ ] Tab title management
 
-#### Week 10: Split Panes
+#### Split Panes
 
 - [ ] Pane splitting algorithms
 - [ ] Pane resize handling
@@ -83,7 +83,7 @@
 - [ ] Pane border rendering
 - [ ] Keyboard pane navigation
 
-#### Week 11: Input Handling
+#### Input Handling
 
 - [ ] Comprehensive key binding system
 - [ ] Mouse event handling
@@ -91,7 +91,7 @@
 - [ ] Context menu implementation
 - [ ] Touch/trackpad gesture support
 
-#### Week 12: Window Management
+#### Window Management
 
 - [ ] Window state management
 - [ ] Fullscreen mode
@@ -101,7 +101,7 @@
 
 ### Phase 4: Ruby Integration (Weeks 13-16)
 
-#### Week 13: mruby Setup
+#### mruby Setup
 
 - [ ] Embed mruby runtime
 - [ ] Create Go-Ruby binding layer
@@ -109,7 +109,7 @@
 - [ ] Basic Ruby API framework
 - [ ] Error handling and debugging
 
-#### Week 14: Configuration System
+#### Configuration System
 
 - [ ] Ruby-based configuration parser
 - [ ] Hot-reloading configuration
@@ -117,7 +117,7 @@
 - [ ] Default configuration generation
 - [ ] Migration system for config changes
 
-#### Week 15: Event System
+#### Event System
 
 - [ ] Ruby event binding framework
 - [ ] Terminal event propagation
@@ -125,7 +125,7 @@
 - [ ] Event filtering and processing
 - [ ] Performance optimization for events
 
-#### Week 16: Plugin Architecture
+#### Plugin Architecture
 
 - [ ] Plugin loading system
 - [ ] Plugin API definition
@@ -135,7 +135,7 @@
 
 ### Phase 5: Advanced Features (Weeks 17-20)
 
-#### Week 17: Image Support
+#### Image Support
 
 - [ ] Image protocol implementations
 - [ ] GPU texture management for images
@@ -143,7 +143,7 @@
 - [ ] Image format support
 - [ ] Performance optimization
 
-#### Week 18: Hyperlink Support
+#### Hyperlink Support
 
 - [ ] OSC 8 hyperlink parsing
 - [ ] URL auto-detection
@@ -151,7 +151,7 @@
 - [ ] Click handling and actions
 - [ ] Custom link pattern support
 
-#### Week 19: SSH Integration
+#### SSH Integration
 
 - [ ] SSH client implementation
 - [ ] Connection management
@@ -159,7 +159,7 @@
 - [ ] Connection profiles
 - [ ] Multiplexing support
 
-#### Week 20: Shell Integration
+#### Shell Integration
 
 - [ ] Shell prompt integration
 - [ ] Directory tracking
@@ -169,7 +169,7 @@
 
 ### Phase 6: Polish & Performance (Weeks 21-24)
 
-#### Week 21: Performance Optimization
+#### Performance Optimization
 
 - [ ] Memory usage optimization
 - [ ] CPU usage profiling and optimization
@@ -177,7 +177,7 @@
 - [ ] Startup time optimization
 - [ ] Large buffer handling
 
-#### Week 22: Accessibility & UX
+#### Accessibility & UX
 
 - [ ] Screen reader support
 - [ ] High contrast themes
@@ -185,7 +185,7 @@
 - [ ] Keyboard-only navigation
 - [ ] Color blind friendly themes
 
-#### Week 23: Testing & Quality
+#### Testing & Quality
 
 - [ ] Comprehensive test suite
 - [ ] Performance benchmarks
@@ -193,7 +193,7 @@
 - [ ] Cross-platform testing
 - [ ] User acceptance testing
 
-#### Week 24: Documentation & Release
+#### Documentation & Release
 
 - [ ] User documentation
 - [ ] API documentation
