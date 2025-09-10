@@ -4,7 +4,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/t0nylombardi/lastty/internal/renderer"
+	"github.com/lasttyterm/lastty/internal/renderer"
 )
 
 func main() {

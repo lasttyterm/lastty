@@ -1,4 +1,4 @@
-module github.com/t0nylombardi/lastty
+module github.com/lasttyterm/lastty
 
 go 1.25
 

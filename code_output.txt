@@ -1,0 +1,2109 @@
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/COMMIT_EDITMSG ===
+feat: implement OpenGL context and main application loop
+
+- Initialize OpenGL context for rendering.
+- Set up main application loop with buffer swapping and event polling.
+- Update module name to use lowercase.
+- Remove unused files and add basic structure for configuration and rendering.
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/FETCH_HEAD ===
+ccafb91cbb471f6495b7032ed5dc62f04cc21959		branch 'main' of https://github.com/t0nylombardi/lastty
+b461ee3b63b5e4229cb5934e0b8297e14df12b9d	not-for-merge	branch 'feature/opengl-context' of https://github.com/t0nylombardi/lastty
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/HEAD ===
+ref: refs/heads/main
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/ORIG_HEAD ===
+e0bd9eed6f3ab60bc7a2b9730f32e4f76b703220
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/config ===
+[core]
+	repositoryformatversion = 0
+	filemode = true
+	bare = false
+	logallrefupdates = true
+	ignorecase = true
+	precomposeunicode = true
+[remote "origin"]
+	url = https://github.com/t0nylombardi/lastty.git
+	fetch = +refs/heads/*:refs/remotes/origin/*
+[branch "main"]
+	remote = origin
+	merge = refs/heads/main
+	vscode-merge-base = origin/main
+[branch "feature/opengl-context"]
+	vscode-merge-base = origin/main
+	remote = origin
+	merge = refs/heads/feature/opengl-context
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/description ===
+Unnamed repository; edit this file 'description' to name the repository.
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/hooks/applypatch-msg.sample ===
+#!/bin/sh
+#
+# An example hook script to check the commit log message taken by
+# applypatch from an e-mail message.
+#
+# The hook should exit with non-zero status after issuing an
+# appropriate message if it wants to stop the commit.  The hook is
+# allowed to edit the commit message file.
+#
+# To enable this hook, rename this file to "applypatch-msg".
+
+. git-sh-setup
+commitmsg="$(git rev-parse --git-path hooks/commit-msg)"
+test -x "$commitmsg" && exec "$commitmsg" ${1+"$@"}
+:
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/hooks/commit-msg.sample ===
+#!/bin/sh
+#
+# An example hook script to check the commit log message.
+# Called by "git commit" with one argument, the name of the file
+# that has the commit message.  The hook should exit with non-zero
+# status after issuing an appropriate message if it wants to stop the
+# commit.  The hook is allowed to edit the commit message file.
+#
+# To enable this hook, rename this file to "commit-msg".
+
+# Uncomment the below to add a Signed-off-by line to the message.
+# Doing this in a hook is a bad idea in general, but the prepare-commit-msg
+# hook is more suited to it.
+#
+# SOB=$(git var GIT_AUTHOR_IDENT | sed -n 's/^\(.*>\).*$/Signed-off-by: \1/p')
+# grep -qs "^$SOB" "$1" || echo "$SOB" >> "$1"
+
+# This example catches duplicate Signed-off-by lines.
+
+test "" = "$(grep '^Signed-off-by: ' "$1" |
+	 sort | uniq -c | sed -e '/^[ 	]*1[ 	]/d')" || {
+	echo >&2 Duplicate Signed-off-by lines.
+	exit 1
+}
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/hooks/fsmonitor-watchman.sample ===
+#!/usr/bin/perl
+
+use strict;
+use warnings;
+use IPC::Open2;
+
+# An example hook script to integrate Watchman
+# (https://facebook.github.io/watchman/) with git to speed up detecting
+# new and modified files.
+#
+# The hook is passed a version (currently 2) and last update token
+# formatted as a string and outputs to stdout a new update token and
+# all files that have been modified since the update token. Paths must
+# be relative to the root of the working tree and separated by a single NUL.
+#
+# To enable this hook, rename this file to "query-watchman" and set
+# 'git config core.fsmonitor .git/hooks/query-watchman'
+#
+my ($version, $last_update_token) = @ARGV;
+
+# Uncomment for debugging
+# print STDERR "$0 $version $last_update_token\n";
+
+# Check the hook interface version
+if ($version ne 2) {
+	die "Unsupported query-fsmonitor hook version '$version'.\n" .
+	    "Falling back to scanning...\n";
+}
+
+my $git_work_tree = get_working_dir();
+
+my $retry = 1;
+
+my $json_pkg;
+eval {
+	require JSON::XS;
+	$json_pkg = "JSON::XS";
+	1;
+} or do {
+	require JSON::PP;
+	$json_pkg = "JSON::PP";
+};
+
+launch_watchman();
+
+sub launch_watchman {
+	my $o = watchman_query();
+	if (is_work_tree_watched($o)) {
+		output_result($o->{clock}, @{$o->{files}});
+	}
+}
+
+sub output_result {
+	my ($clockid, @files) = @_;
+
+	# Uncomment for debugging watchman output
+	# open (my $fh, ">", ".git/watchman-output.out");
+	# binmode $fh, ":utf8";
+	# print $fh "$clockid\n@files\n";
+	# close $fh;
+
+	binmode STDOUT, ":utf8";
+	print $clockid;
+	print "\0";
+	local $, = "\0";
+	print @files;
+}
+
+sub watchman_clock {
+	my $response = qx/watchman clock "$git_work_tree"/;
+	die "Failed to get clock id on '$git_work_tree'.\n" .
+		"Falling back to scanning...\n" if $? != 0;
+
+	return $json_pkg->new->utf8->decode($response);
+}
+
+sub watchman_query {
+	my $pid = open2(\*CHLD_OUT, \*CHLD_IN, 'watchman -j --no-pretty')
+	or die "open2() failed: $!\n" .
+	"Falling back to scanning...\n";
+
+	# In the query expression below we're asking for names of files that
+	# changed since $last_update_token but not from the .git folder.
+	#
+	# To accomplish this, we're using the "since" generator to use the
+	# recency index to select candidate nodes and "fields" to limit the
+	# output to file names only. Then we're using the "expression" term to
+	# further constrain the results.
+	my $last_update_line = "";
+	if (substr($last_update_token, 0, 1) eq "c") {
+		$last_update_token = "\"$last_update_token\"";
+		$last_update_line = qq[\n"since": $last_update_token,];
+	}
+	my $query = <<"	END";
+		["query", "$git_work_tree", {$last_update_line
+			"fields": ["name"],
+			"expression": ["not", ["dirname", ".git"]]
+		}]
+	END
+
+	# Uncomment for debugging the watchman query
+	# open (my $fh, ">", ".git/watchman-query.json");
+	# print $fh $query;
+	# close $fh;
+
+	print CHLD_IN $query;
+	close CHLD_IN;
+	my $response = do {local $/; <CHLD_OUT>};
+
+	# Uncomment for debugging the watch response
+	# open ($fh, ">", ".git/watchman-response.json");
+	# print $fh $response;
+	# close $fh;
+
+	die "Watchman: command returned no output.\n" .
+	"Falling back to scanning...\n" if $response eq "";
+	die "Watchman: command returned invalid output: $response\n" .
+	"Falling back to scanning...\n" unless $response =~ /^\{/;
+
+	return $json_pkg->new->utf8->decode($response);
+}
+
+sub is_work_tree_watched {
+	my ($output) = @_;
+	my $error = $output->{error};
+	if ($retry > 0 and $error and $error =~ m/unable to resolve root .* directory (.*) is not watched/) {
+		$retry--;
+		my $response = qx/watchman watch "$git_work_tree"/;
+		die "Failed to make watchman watch '$git_work_tree'.\n" .
+		    "Falling back to scanning...\n" if $? != 0;
+		$output = $json_pkg->new->utf8->decode($response);
+		$error = $output->{error};
+		die "Watchman: $error.\n" .
+		"Falling back to scanning...\n" if $error;
+
+		# Uncomment for debugging watchman output
+		# open (my $fh, ">", ".git/watchman-output.out");
+		# close $fh;
+
+		# Watchman will always return all files on the first query so
+		# return the fast "everything is dirty" flag to git and do the
+		# Watchman query just to get it over with now so we won't pay
+		# the cost in git to look up each individual file.
+		my $o = watchman_clock();
+		$error = $output->{error};
+
+		die "Watchman: $error.\n" .
+		"Falling back to scanning...\n" if $error;
+
+		output_result($o->{clock}, ("/"));
+		$last_update_token = $o->{clock};
+
+		eval { launch_watchman() };
+		return 0;
+	}
+
+	die "Watchman: $error.\n" .
+	"Falling back to scanning...\n" if $error;
+
+	return 1;
+}
+
+sub get_working_dir {
+	my $working_dir;
+	if ($^O =~ 'msys' || $^O =~ 'cygwin') {
+		$working_dir = Win32::GetCwd();
+		$working_dir =~ tr/\\/\//;
+	} else {
+		require Cwd;
+		$working_dir = Cwd::cwd();
+	}
+
+	return $working_dir;
+}
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/hooks/post-update.sample ===
+#!/bin/sh
+#
+# An example hook script to prepare a packed repository for use over
+# dumb transports.
+#
+# To enable this hook, rename this file to "post-update".
+
+exec git update-server-info
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/hooks/pre-applypatch.sample ===
+#!/bin/sh
+#
+# An example hook script to verify what is about to be committed
+# by applypatch from an e-mail message.
+#
+# The hook should exit with non-zero status after issuing an
+# appropriate message if it wants to stop the commit.
+#
+# To enable this hook, rename this file to "pre-applypatch".
+
+. git-sh-setup
+precommit="$(git rev-parse --git-path hooks/pre-commit)"
+test -x "$precommit" && exec "$precommit" ${1+"$@"}
+:
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/hooks/pre-commit.sample ===
+#!/bin/sh
+#
+# An example hook script to verify what is about to be committed.
+# Called by "git commit" with no arguments.  The hook should
+# exit with non-zero status after issuing an appropriate message if
+# it wants to stop the commit.
+#
+# To enable this hook, rename this file to "pre-commit".
+
+if git rev-parse --verify HEAD >/dev/null 2>&1
+then
+	against=HEAD
+else
+	# Initial commit: diff against an empty tree object
+	against=$(git hash-object -t tree /dev/null)
+fi
+
+# If you want to allow non-ASCII filenames set this variable to true.
+allownonascii=$(git config --type=bool hooks.allownonascii)
+
+# Redirect output to stderr.
+exec 1>&2
+
+# Cross platform projects tend to avoid non-ASCII filenames; prevent
+# them from being added to the repository. We exploit the fact that the
+# printable range starts at the space character and ends with tilde.
+if [ "$allownonascii" != "true" ] &&
+	# Note that the use of brackets around a tr range is ok here, (it's
+	# even required, for portability to Solaris 10's /usr/bin/tr), since
+	# the square bracket bytes happen to fall in the designated range.
+	test $(git diff-index --cached --name-only --diff-filter=A -z $against |
+	  LC_ALL=C tr -d '[ -~]\0' | wc -c) != 0
+then
+	cat <<\EOF
+Error: Attempt to add a non-ASCII file name.
+
+This can cause problems if you want to work with people on other platforms.
+
+To be portable it is advisable to rename the file.
+
+If you know what you are doing you can disable this check using:
+
+  git config hooks.allownonascii true
+EOF
+	exit 1
+fi
+
+# If there are whitespace errors, print the offending file names and fail.
+exec git diff-index --check --cached $against --
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/hooks/pre-merge-commit.sample ===
+#!/bin/sh
+#
+# An example hook script to verify what is about to be committed.
+# Called by "git merge" with no arguments.  The hook should
+# exit with non-zero status after issuing an appropriate message to
+# stderr if it wants to stop the merge commit.
+#
+# To enable this hook, rename this file to "pre-merge-commit".
+
+. git-sh-setup
+test -x "$GIT_DIR/hooks/pre-commit" &&
+        exec "$GIT_DIR/hooks/pre-commit"
+:
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/hooks/pre-push.sample ===
+#!/bin/sh
+
+# An example hook script to verify what is about to be pushed.  Called by "git
+# push" after it has checked the remote status, but before anything has been
+# pushed.  If this script exits with a non-zero status nothing will be pushed.
+#
+# This hook is called with the following parameters:
+#
+# $1 -- Name of the remote to which the push is being done
+# $2 -- URL to which the push is being done
+#
+# If pushing without using a named remote those arguments will be equal.
+#
+# Information about the commits which are being pushed is supplied as lines to
+# the standard input in the form:
+#
+#   <local ref> <local oid> <remote ref> <remote oid>
+#
+# This sample shows how to prevent push of commits where the log message starts
+# with "WIP" (work in progress).
+
+remote="$1"
+url="$2"
+
+zero=$(git hash-object --stdin </dev/null | tr '[0-9a-f]' '0')
+
+while read local_ref local_oid remote_ref remote_oid
+do
+	if test "$local_oid" = "$zero"
+	then
+		# Handle delete
+		:
+	else
+		if test "$remote_oid" = "$zero"
+		then
+			# New branch, examine all commits
+			range="$local_oid"
+		else
+			# Update to existing branch, examine new commits
+			range="$remote_oid..$local_oid"
+		fi
+
+		# Check for WIP commit
+		commit=$(git rev-list -n 1 --grep '^WIP' "$range")
+		if test -n "$commit"
+		then
+			echo >&2 "Found WIP commit in $local_ref, not pushing"
+			exit 1
+		fi
+	fi
+done
+
+exit 0
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/hooks/pre-rebase.sample ===
+#!/bin/sh
+#
+# Copyright (c) 2006, 2008 Junio C Hamano
+#
+# The "pre-rebase" hook is run just before "git rebase" starts doing
+# its job, and can prevent the command from running by exiting with
+# non-zero status.
+#
+# The hook is called with the following parameters:
+#
+# $1 -- the upstream the series was forked from.
+# $2 -- the branch being rebased (or empty when rebasing the current branch).
+#
+# This sample shows how to prevent topic branches that are already
+# merged to 'next' branch from getting rebased, because allowing it
+# would result in rebasing already published history.
+
+publish=next
+basebranch="$1"
+if test "$#" = 2
+then
+	topic="refs/heads/$2"
+else
+	topic=`git symbolic-ref HEAD` ||
+	exit 0 ;# we do not interrupt rebasing detached HEAD
+fi
+
+case "$topic" in
+refs/heads/??/*)
+	;;
+*)
+	exit 0 ;# we do not interrupt others.
+	;;
+esac
+
+# Now we are dealing with a topic branch being rebased
+# on top of master.  Is it OK to rebase it?
+
+# Does the topic really exist?
+git show-ref -q "$topic" || {
+	echo >&2 "No such branch $topic"
+	exit 1
+}
+
+# Is topic fully merged to master?
+not_in_master=`git rev-list --pretty=oneline ^master "$topic"`
+if test -z "$not_in_master"
+then
+	echo >&2 "$topic is fully merged to master; better remove it."
+	exit 1 ;# we could allow it, but there is no point.
+fi
+
+# Is topic ever merged to next?  If so you should not be rebasing it.
+only_next_1=`git rev-list ^master "^$topic" ${publish} | sort`
+only_next_2=`git rev-list ^master           ${publish} | sort`
+if test "$only_next_1" = "$only_next_2"
+then
+	not_in_topic=`git rev-list "^$topic" master`
+	if test -z "$not_in_topic"
+	then
+		echo >&2 "$topic is already up to date with master"
+		exit 1 ;# we could allow it, but there is no point.
+	else
+		exit 0
+	fi
+else
+	not_in_next=`git rev-list --pretty=oneline ^${publish} "$topic"`
+	/usr/bin/perl -e '
+		my $topic = $ARGV[0];
+		my $msg = "* $topic has commits already merged to public branch:\n";
+		my (%not_in_next) = map {
+			/^([0-9a-f]+) /;
+			($1 => 1);
+		} split(/\n/, $ARGV[1]);
+		for my $elem (map {
+				/^([0-9a-f]+) (.*)$/;
+				[$1 => $2];
+			} split(/\n/, $ARGV[2])) {
+			if (!exists $not_in_next{$elem->[0]}) {
+				if ($msg) {
+					print STDERR $msg;
+					undef $msg;
+				}
+				print STDERR " $elem->[1]\n";
+			}
+		}
+	' "$topic" "$not_in_next" "$not_in_master"
+	exit 1
+fi
+
+<<\DOC_END
+
+This sample hook safeguards topic branches that have been
+published from being rewound.
+
+The workflow assumed here is:
+
+ * Once a topic branch forks from "master", "master" is never
+   merged into it again (either directly or indirectly).
+
+ * Once a topic branch is fully cooked and merged into "master",
+   it is deleted.  If you need to build on top of it to correct
+   earlier mistakes, a new topic branch is created by forking at
+   the tip of the "master".  This is not strictly necessary, but
+   it makes it easier to keep your history simple.
+
+ * Whenever you need to test or publish your changes to topic
+   branches, merge them into "next" branch.
+
+The script, being an example, hardcodes the publish branch name
+to be "next", but it is trivial to make it configurable via
+$GIT_DIR/config mechanism.
+
+With this workflow, you would want to know:
+
+(1) ... if a topic branch has ever been merged to "next".  Young
+    topic branches can have stupid mistakes you would rather
+    clean up before publishing, and things that have not been
+    merged into other branches can be easily rebased without
+    affecting other people.  But once it is published, you would
+    not want to rewind it.
+
+(2) ... if a topic branch has been fully merged to "master".
+    Then you can delete it.  More importantly, you should not
+    build on top of it -- other people may already want to
+    change things related to the topic as patches against your
+    "master", so if you need further changes, it is better to
+    fork the topic (perhaps with the same name) afresh from the
+    tip of "master".
+
+Let's look at this example:
+
+		   o---o---o---o---o---o---o---o---o---o "next"
+		  /       /           /           /
+		 /   a---a---b A     /           /
+		/   /               /           /
+	       /   /   c---c---c---c B         /
+	      /   /   /             \         /
+	     /   /   /   b---b C     \       /
+	    /   /   /   /             \     /
+    ---o---o---o---o---o---o---o---o---o---o---o "master"
+
+
+A, B and C are topic branches.
+
+ * A has one fix since it was merged up to "next".
+
+ * B has finished.  It has been fully merged up to "master" and "next",
+   and is ready to be deleted.
+
+ * C has not merged to "next" at all.
+
+We would want to allow C to be rebased, refuse A, and encourage
+B to be deleted.
+
+To compute (1):
+
+	git rev-list ^master ^topic next
+	git rev-list ^master        next
+
+	if these match, topic has not merged in next at all.
+
+To compute (2):
+
+	git rev-list master..topic
+
+	if this is empty, it is fully merged to "master".
+
+DOC_END
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/hooks/pre-receive.sample ===
+#!/bin/sh
+#
+# An example hook script to make use of push options.
+# The example simply echoes all push options that start with 'echoback='
+# and rejects all pushes when the "reject" push option is used.
+#
+# To enable this hook, rename this file to "pre-receive".
+
+if test -n "$GIT_PUSH_OPTION_COUNT"
+then
+	i=0
+	while test "$i" -lt "$GIT_PUSH_OPTION_COUNT"
+	do
+		eval "value=\$GIT_PUSH_OPTION_$i"
+		case "$value" in
+		echoback=*)
+			echo "echo from the pre-receive-hook: ${value#*=}" >&2
+			;;
+		reject)
+			exit 1
+		esac
+		i=$((i + 1))
+	done
+fi
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/hooks/prepare-commit-msg.sample ===
+#!/bin/sh
+#
+# An example hook script to prepare the commit log message.
+# Called by "git commit" with the name of the file that has the
+# commit message, followed by the description of the commit
+# message's source.  The hook's purpose is to edit the commit
+# message file.  If the hook fails with a non-zero status,
+# the commit is aborted.
+#
+# To enable this hook, rename this file to "prepare-commit-msg".
+
+# This hook includes three examples. The first one removes the
+# "# Please enter the commit message..." help message.
+#
+# The second includes the output of "git diff --name-status -r"
+# into the message, just before the "git status" output.  It is
+# commented because it doesn't cope with --amend or with squashed
+# commits.
+#
+# The third example adds a Signed-off-by line to the message, that can
+# still be edited.  This is rarely a good idea.
+
+COMMIT_MSG_FILE=$1
+COMMIT_SOURCE=$2
+SHA1=$3
+
+/usr/bin/perl -i.bak -ne 'print unless(m/^. Please enter the commit message/..m/^#$/)' "$COMMIT_MSG_FILE"
+
+# case "$COMMIT_SOURCE,$SHA1" in
+#  ,|template,)
+#    /usr/bin/perl -i.bak -pe '
+#       print "\n" . `git diff --cached --name-status -r`
+# 	 if /^#/ && $first++ == 0' "$COMMIT_MSG_FILE" ;;
+#  *) ;;
+# esac
+
+# SOB=$(git var GIT_COMMITTER_IDENT | sed -n 's/^\(.*>\).*$/Signed-off-by: \1/p')
+# git interpret-trailers --in-place --trailer "$SOB" "$COMMIT_MSG_FILE"
+# if test -z "$COMMIT_SOURCE"
+# then
+#   /usr/bin/perl -i.bak -pe 'print "\n" if !$first_line++' "$COMMIT_MSG_FILE"
+# fi
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/hooks/push-to-checkout.sample ===
+#!/bin/sh
+
+# An example hook script to update a checked-out tree on a git push.
+#
+# This hook is invoked by git-receive-pack(1) when it reacts to git
+# push and updates reference(s) in its repository, and when the push
+# tries to update the branch that is currently checked out and the
+# receive.denyCurrentBranch configuration variable is set to
+# updateInstead.
+#
+# By default, such a push is refused if the working tree and the index
+# of the remote repository has any difference from the currently
+# checked out commit; when both the working tree and the index match
+# the current commit, they are updated to match the newly pushed tip
+# of the branch. This hook is to be used to override the default
+# behaviour; however the code below reimplements the default behaviour
+# as a starting point for convenient modification.
+#
+# The hook receives the commit with which the tip of the current
+# branch is going to be updated:
+commit=$1
+
+# It can exit with a non-zero status to refuse the push (when it does
+# so, it must not modify the index or the working tree).
+die () {
+	echo >&2 "$*"
+	exit 1
+}
+
+# Or it can make any necessary changes to the working tree and to the
+# index to bring them to the desired state when the tip of the current
+# branch is updated to the new commit, and exit with a zero status.
+#
+# For example, the hook can simply run git read-tree -u -m HEAD "$1"
+# in order to emulate git fetch that is run in the reverse direction
+# with git push, as the two-tree form of git read-tree -u -m is
+# essentially the same as git switch or git checkout that switches
+# branches while keeping the local changes in the working tree that do
+# not interfere with the difference between the branches.
+
+# The below is a more-or-less exact translation to shell of the C code
+# for the default behaviour for git's push-to-checkout hook defined in
+# the push_to_deploy() function in builtin/receive-pack.c.
+#
+# Note that the hook will be executed from the repository directory,
+# not from the working tree, so if you want to perform operations on
+# the working tree, you will have to adapt your code accordingly, e.g.
+# by adding "cd .." or using relative paths.
+
+if ! git update-index -q --ignore-submodules --refresh
+then
+	die "Up-to-date check failed"
+fi
+
+if ! git diff-files --quiet --ignore-submodules --
+then
+	die "Working directory has unstaged changes"
+fi
+
+# This is a rough translation of:
+#
+#   head_has_history() ? "HEAD" : EMPTY_TREE_SHA1_HEX
+if git cat-file -e HEAD 2>/dev/null
+then
+	head=HEAD
+else
+	head=$(git hash-object -t tree --stdin </dev/null)
+fi
+
+if ! git diff-index --quiet --cached --ignore-submodules $head --
+then
+	die "Working directory has staged changes"
+fi
+
+if ! git read-tree -u -m "$commit"
+then
+	die "Could not update working tree to new HEAD"
+fi
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/hooks/sendemail-validate.sample ===
+#!/bin/sh
+
+# An example hook script to validate a patch (and/or patch series) before
+# sending it via email.
+#
+# The hook should exit with non-zero status after issuing an appropriate
+# message if it wants to prevent the email(s) from being sent.
+#
+# To enable this hook, rename this file to "sendemail-validate".
+#
+# By default, it will only check that the patch(es) can be applied on top of
+# the default upstream branch without conflicts in a secondary worktree. After
+# validation (successful or not) of the last patch of a series, the worktree
+# will be deleted.
+#
+# The following config variables can be set to change the default remote and
+# remote ref that are used to apply the patches against:
+#
+#   sendemail.validateRemote (default: origin)
+#   sendemail.validateRemoteRef (default: HEAD)
+#
+# Replace the TODO placeholders with appropriate checks according to your
+# needs.
+
+validate_cover_letter () {
+	file="$1"
+	# TODO: Replace with appropriate checks (e.g. spell checking).
+	true
+}
+
+validate_patch () {
+	file="$1"
+	# Ensure that the patch applies without conflicts.
+	git am -3 "$file" || return
+	# TODO: Replace with appropriate checks for this patch
+	# (e.g. checkpatch.pl).
+	true
+}
+
+validate_series () {
+	# TODO: Replace with appropriate checks for the whole series
+	# (e.g. quick build, coding style checks, etc.).
+	true
+}
+
+# main -------------------------------------------------------------------------
+
+if test "$GIT_SENDEMAIL_FILE_COUNTER" = 1
+then
+	remote=$(git config --default origin --get sendemail.validateRemote) &&
+	ref=$(git config --default HEAD --get sendemail.validateRemoteRef) &&
+	worktree=$(mktemp --tmpdir -d sendemail-validate.XXXXXXX) &&
+	git worktree add -fd --checkout "$worktree" "refs/remotes/$remote/$ref" &&
+	git config --replace-all sendemail.validateWorktree "$worktree"
+else
+	worktree=$(git config --get sendemail.validateWorktree)
+fi || {
+	echo "sendemail-validate: error: failed to prepare worktree" >&2
+	exit 1
+}
+
+unset GIT_DIR GIT_WORK_TREE
+cd "$worktree" &&
+
+if grep -q "^diff --git " "$1"
+then
+	validate_patch "$1"
+else
+	validate_cover_letter "$1"
+fi &&
+
+if test "$GIT_SENDEMAIL_FILE_COUNTER" = "$GIT_SENDEMAIL_FILE_TOTAL"
+then
+	git config --unset-all sendemail.validateWorktree &&
+	trap 'git worktree remove -ff "$worktree"' EXIT &&
+	validate_series
+fi
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/hooks/update.sample ===
+#!/bin/sh
+#
+# An example hook script to block unannotated tags from entering.
+# Called by "git receive-pack" with arguments: refname sha1-old sha1-new
+#
+# To enable this hook, rename this file to "update".
+#
+# Config
+# ------
+# hooks.allowunannotated
+#   This boolean sets whether unannotated tags will be allowed into the
+#   repository.  By default they won't be.
+# hooks.allowdeletetag
+#   This boolean sets whether deleting tags will be allowed in the
+#   repository.  By default they won't be.
+# hooks.allowmodifytag
+#   This boolean sets whether a tag may be modified after creation. By default
+#   it won't be.
+# hooks.allowdeletebranch
+#   This boolean sets whether deleting branches will be allowed in the
+#   repository.  By default they won't be.
+# hooks.denycreatebranch
+#   This boolean sets whether remotely creating branches will be denied
+#   in the repository.  By default this is allowed.
+#
+
+# --- Command line
+refname="$1"
+oldrev="$2"
+newrev="$3"
+
+# --- Safety check
+if [ -z "$GIT_DIR" ]; then
+	echo "Don't run this script from the command line." >&2
+	echo " (if you want, you could supply GIT_DIR then run" >&2
+	echo "  $0 <ref> <oldrev> <newrev>)" >&2
+	exit 1
+fi
+
+if [ -z "$refname" -o -z "$oldrev" -o -z "$newrev" ]; then
+	echo "usage: $0 <ref> <oldrev> <newrev>" >&2
+	exit 1
+fi
+
+# --- Config
+allowunannotated=$(git config --type=bool hooks.allowunannotated)
+allowdeletebranch=$(git config --type=bool hooks.allowdeletebranch)
+denycreatebranch=$(git config --type=bool hooks.denycreatebranch)
+allowdeletetag=$(git config --type=bool hooks.allowdeletetag)
+allowmodifytag=$(git config --type=bool hooks.allowmodifytag)
+
+# check for no description
+projectdesc=$(sed -e '1q' "$GIT_DIR/description")
+case "$projectdesc" in
+"Unnamed repository"* | "")
+	echo "*** Project description file hasn't been set" >&2
+	exit 1
+	;;
+esac
+
+# --- Check types
+# if $newrev is 0000...0000, it's a commit to delete a ref.
+zero=$(git hash-object --stdin </dev/null | tr '[0-9a-f]' '0')
+if [ "$newrev" = "$zero" ]; then
+	newrev_type=delete
+else
+	newrev_type=$(git cat-file -t $newrev)
+fi
+
+case "$refname","$newrev_type" in
+	refs/tags/*,commit)
+		# un-annotated tag
+		short_refname=${refname##refs/tags/}
+		if [ "$allowunannotated" != "true" ]; then
+			echo "*** The un-annotated tag, $short_refname, is not allowed in this repository" >&2
+			echo "*** Use 'git tag [ -a | -s ]' for tags you want to propagate." >&2
+			exit 1
+		fi
+		;;
+	refs/tags/*,delete)
+		# delete tag
+		if [ "$allowdeletetag" != "true" ]; then
+			echo "*** Deleting a tag is not allowed in this repository" >&2
+			exit 1
+		fi
+		;;
+	refs/tags/*,tag)
+		# annotated tag
+		if [ "$allowmodifytag" != "true" ] && git rev-parse $refname > /dev/null 2>&1
+		then
+			echo "*** Tag '$refname' already exists." >&2
+			echo "*** Modifying a tag is not allowed in this repository." >&2
+			exit 1
+		fi
+		;;
+	refs/heads/*,commit)
+		# branch
+		if [ "$oldrev" = "$zero" -a "$denycreatebranch" = "true" ]; then
+			echo "*** Creating a branch is not allowed in this repository" >&2
+			exit 1
+		fi
+		;;
+	refs/heads/*,delete)
+		# delete branch
+		if [ "$allowdeletebranch" != "true" ]; then
+			echo "*** Deleting a branch is not allowed in this repository" >&2
+			exit 1
+		fi
+		;;
+	refs/remotes/*,commit)
+		# tracking branch
+		;;
+	refs/remotes/*,delete)
+		# delete tracking branch
+		if [ "$allowdeletebranch" != "true" ]; then
+			echo "*** Deleting a tracking branch is not allowed in this repository" >&2
+			exit 1
+		fi
+		;;
+	*)
+		# Anything else (is there anything else?)
+		echo "*** Update hook: unknown type of update to ref $refname of type $newrev_type" >&2
+		exit 1
+		;;
+esac
+
+# --- Finished
+exit 0
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/index ===
+DIRC      h¾+Ûhh¾+Ûh  ˆ©  ¤  õ     F¬ÑYP‰M>£¹–\@X á LICENSE   h¾+Û[Éh¾+Û[É  ˆª  ¤  õ      QÌİÅÈ±jEÌ5P¤]¡0†ù 	README.md hÀÇE.²õhÀÇE.²õ  Œ^  ¤  õ     ÚŒhp254{óªG—”U}èNô× TODO.md   hÀÇE.¼+ÂhÀÇE.¼+Â  Œa  ¤  õ     µˆ mPcœáÕwLĞ;ã›nAL'” cmd/lastty/main.go        hÀÇE.ÃM*hÀÇE.ÃM*  Œb  ¤  õ      ¸‚Ü02¬Ã£;|Ş,H/°Mİ¥&— go.mod    hÀÇE.È¤ÓhÀÇE.È¤Ó  Œc  ¤  õ     ÂR¾!¼Ş=2=ÒdÇc’“£–o go.sum    hÀÇE.Ï«jhÀÇE.Ï«j  Œe  ¤  õ      3º´™KyckG·8 İ…üR internal/config/parser.go hÀÇE.ÔÌ·hÀÇE.ÔÌ·  Œf  ¤  õ      1€ó	j‹İ…,V¥$fÑƒı internal/config/ruby.go   hÀÇE.Ú hÀÇE.Ú   Œg  ¤  õ      5ÂHß—nnx‰ÄäÕµèy¦ºuQ internal/renderer/font.go hÀÇE.ß/©hÀÇE.ß/©  Œh  ¤  õ     êÀ‹8§3¤7Ù-MnİnÔ-ã internal/renderer/opengl.go       hÀÇE.äÿhÀÇE.äÿ  Œi  ¤  õ      5YîÄæèğåò.‹ìÃÑ»w÷ internal/renderer/text.go hÀÇE.êµ¼hÀÇE.êµ¼  Œk  ¤  õ      ,?¹,ı”s’ÍŒ-zl»ôWeR internal/ruby/api.go      hÀÇE.ïÎ®hÀÇE.ïÎ®  Œl  ¤  õ      1ğ{ûü'VåT5¸#Uí(Ğ‚‚ÿ internal/ruby/bindings.go hÀÇE.õ\hÀÇE.õ\  Œm  ¤  õ      0Wz<òÜ8»÷!ÍÁëëM!7² internal/ruby/runtime.go  hÀÇE.ıŒhÀÇE.ıŒ  Œo  ¤  õ      9ıô[gĞ#±Aû Tå-[ ‡X internal/terminal/emulator.go     hÀÇE/U†hÀÇE/U†  Œp  ¤  õ      7è1zîŸ°üHôØ2§ßş÷Ï„à internal/terminal/parser.go       hÀÇE/cThÀÇE/cT  Œq  ¤  õ      4xQvçl_w©ñÖ¼êÂ:“ª" internal/terminal/pty.go  hÀÇE/ûfhÀÇE/ûf  Œs  ¤  õ      *öZ’ØrÙ’6Ûû›fP:İÛ¥Xx internal/ui/panes.go      hÀÇE/hÀÇE/  Œt  ¤  õ      )‡.bg°Ğ(¨º»="ÇbBa¶ internal/ui/tabs.go       hÀÇE/ã¿hÀÇE/ã¿  Œu  ¤  õ      +ÎáÜöQ`ÿñ¨°6‘¥¯/‚ì internal/ui/window.go     hÀÇE/"aâhÀÇE/"aâ  Œx  ¤  õ      -Îô»ŠöK¡•¥‡yUd tHg¢ pkg/lastty/api.go h¾5Ê]h¾53m©Ò  ˆ/  í  õ     b£VÂÔDÉÃOyô$eM>œ˜ setup.sh  TREE  K 22 3
+¯dàãly•ë©ğXuíÆC¥ª^cmd 1 1
+]ÅØµÿŸ;‡2LMí x+Gí=lastty 1 0
+ÒdµfÚ`ÃÙ7–bÂvCpçT¾pkg 1 1
+:³{5‚—Ö`
+H‹àØûØ½z£lastty 1 0
+ÓtÂEŞuJÂÍj­íºLGW=ˆinternal 14 5
+Èe“À.z	é4'‰ƒåS©0ui 3 0
+Dùë”„	fOĞÀÈ•ĞvgÊ¤ªruby 3 0
+Wµ²7S\´¶±Ç×}XI*dconfig 2 0
+}±õ-â¥{pjÙ­ºÕZŠ¤¦’renderer 3 0
+´¡´d Ij‹ÚX¨m=ˆÚterminal 3 0
+è’7õ‹½£1\"tË9ãÎÏ·ÿÎ'Ÿú]·#®×i2)şANÔ3a
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/info/exclude ===
+# git ls-files --others --exclude-from=.git/info/exclude
+# Lines that start with '#' are comments.
+# For a project mostly in C, the following would be a good set of
+# exclude patterns (uncomment them if you want to use them):
+# *.[oa]
+# *~
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/logs/HEAD ===
+0000000000000000000000000000000000000000 c423363ec4058c3231a1175672614890d475949a t0nylombardi <alombardi.331@gmail.com> 1757293531 -0400	clone: from https://github.com/t0nylombardi/Lastty.git
+c423363ec4058c3231a1175672614890d475949a e0bd9eed6f3ab60bc7a2b9730f32e4f76b703220 t0nylombardi <alombardi.331@gmail.com> 1757297037 -0400	commit: feat: initialize project structure and core files
+e0bd9eed6f3ab60bc7a2b9730f32e4f76b703220 e0bd9eed6f3ab60bc7a2b9730f32e4f76b703220 t0nylombardi <alombardi.331@gmail.com> 1757297302 -0400	checkout: moving from main to feature/opengl-context
+e0bd9eed6f3ab60bc7a2b9730f32e4f76b703220 e0bd9eed6f3ab60bc7a2b9730f32e4f76b703220 t0nylombardi <alombardi.331@gmail.com> 1757297501 -0400	branch: Reset to HEAD
+e0bd9eed6f3ab60bc7a2b9730f32e4f76b703220 e0bd9eed6f3ab60bc7a2b9730f32e4f76b703220 t0nylombardi <alombardi.331@gmail.com> 1757297501 -0400	checkout: moving from feature/opengl-context to feature/opengl-context
+e0bd9eed6f3ab60bc7a2b9730f32e4f76b703220 b461ee3b63b5e4229cb5934e0b8297e14df12b9d t0nylombardi <alombardi.331@gmail.com> 1757464104 -0400	commit: feat: implement OpenGL context and main application loop
+b461ee3b63b5e4229cb5934e0b8297e14df12b9d e0bd9eed6f3ab60bc7a2b9730f32e4f76b703220 t0nylombardi <alombardi.331@gmail.com> 1757464376 -0400	checkout: moving from feature/opengl-context to main
+e0bd9eed6f3ab60bc7a2b9730f32e4f76b703220 ccafb91cbb471f6495b7032ed5dc62f04cc21959 t0nylombardi <alombardi.331@gmail.com> 1757464389 -0400	pull origin: Fast-forward
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/logs/refs/heads/feature/opengl-context ===
+0000000000000000000000000000000000000000 e0bd9eed6f3ab60bc7a2b9730f32e4f76b703220 t0nylombardi <alombardi.331@gmail.com> 1757297302 -0400	branch: Created from HEAD
+e0bd9eed6f3ab60bc7a2b9730f32e4f76b703220 b461ee3b63b5e4229cb5934e0b8297e14df12b9d t0nylombardi <alombardi.331@gmail.com> 1757464104 -0400	commit: feat: implement OpenGL context and main application loop
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/logs/refs/heads/main ===
+0000000000000000000000000000000000000000 c423363ec4058c3231a1175672614890d475949a t0nylombardi <alombardi.331@gmail.com> 1757293531 -0400	clone: from https://github.com/t0nylombardi/Lastty.git
+c423363ec4058c3231a1175672614890d475949a e0bd9eed6f3ab60bc7a2b9730f32e4f76b703220 t0nylombardi <alombardi.331@gmail.com> 1757297037 -0400	commit: feat: initialize project structure and core files
+e0bd9eed6f3ab60bc7a2b9730f32e4f76b703220 ccafb91cbb471f6495b7032ed5dc62f04cc21959 t0nylombardi <alombardi.331@gmail.com> 1757464389 -0400	pull origin: Fast-forward
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/logs/refs/remotes/origin/HEAD ===
+0000000000000000000000000000000000000000 c423363ec4058c3231a1175672614890d475949a t0nylombardi <alombardi.331@gmail.com> 1757293531 -0400	clone: from https://github.com/t0nylombardi/Lastty.git
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/logs/refs/remotes/origin/feature/opengl-context ===
+0000000000000000000000000000000000000000 b461ee3b63b5e4229cb5934e0b8297e14df12b9d t0nylombardi <alombardi.331@gmail.com> 1757464107 -0400	update by push
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/logs/refs/remotes/origin/main ===
+c423363ec4058c3231a1175672614890d475949a e0bd9eed6f3ab60bc7a2b9730f32e4f76b703220 t0nylombardi <alombardi.331@gmail.com> 1757297042 -0400	update by push
+e0bd9eed6f3ab60bc7a2b9730f32e4f76b703220 ccafb91cbb471f6495b7032ed5dc62f04cc21959 t0nylombardi <alombardi.331@gmail.com> 1757464352 -0400	fetch: fast-forward
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/01/cef41cbb8af64ba195a58779556420744867a2 ===
+xKÊÉOR01eĞ×WÈI,.)©Ô/ÈN×/*Mª,I-ÊÕO,ÈÔKÏç*HLÎNLO…*á àˆp
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/0a/c1ae858cb5dcde9032c02e5942eef34e04d24f ===
+x+)JMU044`040031QHÍ-ÍI,É/ÒKÏg¸Öí²gÛLñÔøû:ÖÜb0m„*+H,*N+:yéõìWÂ³×L½÷FH™ãú|†²¹0E%• cúßÜûï×W‹;sÜLÿß9¨w!Ú Kˆ0Á
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/0e/faffdf53b4aab5369b7f68f1dbeb273aa99588 ===
+xuXÛrÜ6Ì³¿âT¹Ê%W…%kâ8¶Ş”Ñµb¯µq²[©<€$†ƒIpPòäë·.p$?jˆË¹ôén¨luIo?¼;ûáåË—t¿VÒÙ9-µ‘t­Ç¾NéNşrgé¬xûúÅ¬ÄR£ÿ–•£•tãğâEAÒ_t×+§D«ş‘t£©ÓõØJzTnKƒÑƒ4d+77`7}dó‘*İ;ùÍQ'zÑÈNöNF«ú†]4íiÓ¾NuC”Âª
+wôµ~¤ÊÈï|Ûæ1m\ò
+IË=•ØÅ§«~cÄwB+GÕÖd÷ÖÉD_Óòîty‹°–¦S½hé^+ÍT†)ºß×goŞœ^ükuGÒVbdåÿFÙW’†°%.†åÒyÖù(EµU}ªÕ¯>’j+Œ¨°£jBÄ“ªŞM÷ÛÊè¶-Eµ£rÜlb¸ï¢®)T®Ò­F_ÆaĞÆÅ´~õ5ı"ûZÔ'¥»düï@¥nûšÇ“×ÜÀ°„K;¨A¶ÈNJå:1Ğ=¶ik»ŸúâÃ8ìg†xªÑX„ªRrù­÷Òl´n¸°FoîlPkÍ„×JZˆ:Ù˜°7¿ş/Vµ.R^ç£ı)v=_Áˆ8ÀuïİégÚâ;‡?¬TÃh9úui´µÅĞ
+Ç9`
+ºñ•ÈÁí©{Öa:çtQ?p¦5M-Júsñ>è5
+MW}Ã Š×¯Í(×{€›@­ıqÄ6FJ‡©#7í~Ø’p­°ÔÈ^†š=Ÿ°¿«“Î¨ÊR%ÚjD2àY=ZÕı6ÂĞuòQ›]„İÍıW0SúgÖŸß¥-D “ÎW43æøà,ŠHoSÕ·@mDy®™ _ê±i…iá?‹·ëûèø×< ¾(³¸GN}òCqæA”6uãzl[zR”²Ğ¤¸>5äÓØ:UTº–ƒVèß	ğtÕé¿U6ƒi¸C±|¯6"²ÂlÎ|˜V¶àu&}Æv¥‡=ã7$´ôSúŠÖ[ï”Ã
+™GNoúëÔã<^?nvçå¾<ìGNŒØ4/á>[ùí– G©Ur#Prş3ˆçÓòÓ9}3û±7zˆRö¡8[¤QY‹’>Mš“úÃ¿–Â
+™’ÁïIhNktã vŞf¡yLİrnT•m¬h
+¶¨!ˆ8Z›È±ÉØì” 3R	µg¦³7ç´@PœşĞşƒ,ÿî<Û¸tÛ.M€ÿè±0åZW£Ín‹RCöKä“:ü&÷¥¦†’áö^<ğ|sòxá%îúatt›˜0¼Ë¹•½U’vò Æ3x|Ò#‰|`/pù²UC Ó0qz¨ã29	ÙÏOğZÕöÔAKwƒ¨Áp6ç¦Y`Ü?‚¿x
+’ø!éuò-1IqH°”=›¡$äqîî¡#  j×‡Är4C«`A²\é¤ÖÕîGrÂî Ô€æèáŞÓ¶8™Ü%äŸıTœ½KĞ¨Â”G4ssW]		ÌØƒ˜SÑ®ÜèÂ_’|TĞªĞƒ«Û¨fŒúU'&Gzq—)B8äÊJê»'¤Z–cã)"‡ÒEË³kBµÒ(s”üÒ™G33a·ÚF&Yœ-œ@›ßñ]BšmÍÄ3uYE’l%‹QØÃ¤Ş‹3üı|NW~ &'#5à ¨‘N’ŸÄ&\Ä!s2Z§»x
+«bŒp!|‘§h¶³ù9Ğsîºrùóêê¯œ'òîœîÛÍ£ztĞ~
+Ä²ÄO©ş3HÛ€‘Zn¼ñœÜEü¦¬¦ÃÃÄJØEø§ùÙN6¯¸Œñ–(º*G¯€ä~(Ûå’‚vLÂ4}š­_ŠÅ›ùlıìğœ¡UòØi@øGÔÔiH×I¥6°%b›Âîæ ¾¾ŠMëÂ•/À÷zªˆy…Oì,…;¢”ïõo†¾÷çt`ØØİqŸWKzOÛé3Ó_¿|$1:]Ô’[}È|Ôd¼ğÆã‡Î—öGÚêÈµÄ[¥r6YP=^03À¦ü—Ç>F˜g€¶ŸrÍyâäsu›³bBÿ\µŠuæYÇ·Ô}}Ñ¡±ÄPBNbæT•ßlSx•LóL7ì7®dĞ²H,ô[	‡˜1ø«ÿ€»Ñ>¿Ke©6{òòvh4±3òÊ#&Å¥"^}ƒ¯`%ƒ!à—ñ,LaY©ìZ>îaÈ£ğğŒëVÙ-½¢_Ñv-ÎŠÅô?/>X„|áçÜßÇ’§3Z™üêø}‰1	C™¹¨œè3Ky¢à„ôhàŸtrå„Á›~õ™İ…Aáq0á1—?Ï*O“ñ÷Š¾şgj\ğø?HRÛÜªfË*€ÙèiSc¼eÇ¿ ïÆÏ¾Èo8€Ğ»¡B÷í>·c‘é½?/qD™Îk¬òÎyÆÑX5¼ßôŠş=âNh*óÌ³9,C ñø9ïb	’İvÂìR±…­;PøœÀ|ğ´Ş¾sÂƒóÏûô5Èÿ%|,ÿÇÈBÿ‚g?…îO]:¬‰A³íxî÷¨*5d¬Õƒÿ_T3ªÉÃå¹ºÑÿ+ ÿo½Kpb „ÿ\q
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/11/3ab37b358297d6600a488be0d81dfbd8bd7aa3 ===
+x+)JMU06f01 …œÄâ’’J†Ë%‡\åî•z:›µöí.÷p[¾ )Üÿ
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/17/b415a119b464a04906176a8bda58a86d3d88da ===
+x+)JMU040g040031QHËÏ+ÑKÏg8ä1ïşô¼¼ŠÎ#O®n}Q¹lWi TI~Aj^zHÑn‹åÌÆKÌoêú6æõñŞÍ»¢ûª¨$µlN$ë»#Ï^|xúIO®ûMßá‹»ÙË¿ 4v1 
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/18/8c68703235347bf3aa0b479794557de84ef4d7 ===
+xuXÙnÜFgÅ2B–â8½)­ÅÂØcÅİNf0ÈC‘¬fWšd1µHî|ıœ[—–üØ¬ånç{ªËV—ôöıù»¼|ù’îwÂJ:» •6’n´ïká”îéäw)÷–ÎŠ·¯_¼ÀNl5úOY9ZKç‡/
+úß·?è®WN‰Vı-éVS§kßJzTnGƒÑƒ4dñ•óF¦8M~ Ïƒìo?R¥{'¿9êD/ÙÉŞÑ‰·ªo¨ÑEÓ6íël¨Ú¸¡VU°Ñ×ú‘*#“¿ËcÛÇpş ïÔ_¨Ä)¾]õ[#®agr­ôª­É¬“‰¾¦Õİéê*%a#M§zÑÒ½0Vš½½ûmsöæÍéå¿×w$m%IVşåe_Iâ$nrËåû¬^Šj§ú+ìù%xRí„6RcTM¨XfuaßVF·m)ª=•~»…‹ÑŞe]SÌ\¥[ºøaĞÆ¥°~	9ı"ûZä'‡•ªdÂw8 rµCÎÓÍ.`ÜÂ©Ô [Ä@'¥rh‹Û|´=Œu	nLçbÂÓÑŸÊWUNîÜê½4[m€N¬Ñ[›r°™ñZIkQ'Ï¦ëï7ÿ¥“ÁJ_ë"Wàõwìn±ƒxìÙ#b‚ëÂß»ÓÏ´Ã:»’Öªa´}]mm1´Âqè‚n€%bpjÅ5uçù]ÖiMc‰rƒşT¼ÏzƒDÓuß0€’ùñrs ¹ÔjĞŸZlk¤tXÌ¹mÃ„k…¥Fö2æìù€ƒ­N:£*K•h+`À‹|´ªÜúl„¦ëä£6û»Ûû¯`§:õ÷¢>¿IZH &=ßÑÌ˜ã‹£³H"5ì¼ÍYß	 yq0¸f„\Ú|¥}	ÒŠİÂ~o7÷kĞğ¯¹ABR~EëšâÌ/m®Æo[z’”î²X¤´?ä“o**]ËA+Ôob‚#<]wúO5ëÁÜÜ1Y¡V[‘XaÑgÁM+[ğ:“>c»ÒÃñZ….}E›Èw„a…Ì#'ço4úë\ã<Ş?naóêĞ‹Ï#&Flî—hÏVáøKG¹Tr+ra$Ççİòã}3‡¶7[zH£ìŸÅÙyn•(éÓ8sr}øk)Ì”È¾çAsZË87&°ó1‹™ÇÔİ æFU³ƒµMÄ5"®Ö&qlB2;å À©ÄÜ¯ğM?%åï. °m G·ë2ğÃ:Çóø#7ºòvf$M¸äi8Xß„ÿ/y(µ05¬÷âÛšÃnŞõƒwô!ó^ºpN3r'{«$íå4{`ø¤=ô‡|àÉäğªUC´ì³¶ÊºAöşù~İh_íN&ç~5øÌÎ™(¹ş{O‘òPÎâ$ÅÆ}Œ9+eÏŠ'Oët&{°LuHûc'ö8j”uÔ³é¤ÖÕşrÂîÆÙ$ÔŞ^ĞÖ1³™–á}öcqö.ã;ªI©A"\w%æG\0¾éfÇ“BºÕE¸;k¤8‡b¾'}Å¶UO³!M”gRìàåıİŒíã%×Æ€0r•ÙÔ²ôMhÿL7óÛcnrw²s$¢X:±ĞU´+ŒÌ“n±qDæÜÆw9fqt6sMUÒY)ò|‰g˜§{ .ì:€ûi,	õ9İÓlLÄ•al–Ó"õ]êoîÒ-<Ç3	DƒPD6%Àê8Î2f"Ú¹~š²0'ƒÉìÿ}ëQ!º4à7‡AÁZ>%!-ål/:;j¹Êq”iMYUCÀ‚•Ğ{@Ë»1ûX}¢™fÜu´E‘UéÃë$g_Ùn>~š)¨<”Ç¾ù¹8“ûæ®Ã3„ÖYgğóGdĞiŒœ#ºÉIg)Ãò‚UÉÄä!›Š/Íû¢…*è|èÕĞı)œ¸ÄŠP¸#–ø^µÄ> úªsìúçõŠŞÓn\æV™0ğõËGŞé¢–\Øi¢}ä«F„'¿p¿´?ĞN?`ºJ<-*g³RWãÁ±hm<Ypa{Á|„Ö2û1Ä4íÖæ´–!¶ÆçªU<Õe+İ÷I½LiO	Åàâø0„œªæòtv(¾ÆòªÆKó7N–QÉÁ„|›1ïèbXÀEİ 'ŸÌª+eà 6
+ÓhJ?F$\f6ãN@/„Ë)»ş†éÏc›Ÿ­‹Öl³°ƒ¬ÔZjŞÁ±oÓÀxwA÷ºUvG¯h¢¤‰ÎÏŠóé?{R}kî”ÎO²ã(¼åv˜[Lë+´@\ŒIår|ÏlånLÑŞ@Ÿ=©ÛÚ	ƒwt4ä3§?
+¢`A—Zá²
+<—ŞR¯èëÆ2Å‰¿ømk[üƒjvÌŞ¨Mò2—!¨g¼äİ&´³˜[˜¤J¡ûö0—H‰ªƒT.qE©0×ØDl&Ùô	xE¿z˜æ¤.t”Ã6¸NËóš–`É]'Ì>»
+ÖJ±/[üè	ÊOÈšã\x`çÕØWP’üWMè(xüïŒåìq8	3íI¾²&xî{š5¦N«‡ğ'PãÕ¨«æ!:Şàóådü,Án±Ëÿ¾<MĞ
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/1e/cea7031c0ea4eba5e750df8edbe30ab1bfa0e4 ===
+x+)JMU06f01 …œÄâ’’J†ê'¡»£“ùÿZ:¼ñû8/şAcçW	 &½
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/35/0feb58f6a1a81c6632d0d71a883174d9b0ae7b ===
+xKÊÉOR06`Ğ×WÈI,.)©ÔÏÌ+I-ÊKÌÑ/ÍÔ/IL*ÖKÏç ğ¸Â
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/3f/b92cfd947392cd8c2d1b7a6c16bbf45765520b ===
+xKÊÉOR01aĞ×WÈI,.)©ÔÏÌ+I-ÊKÌÑ/*MªÔO,ÈÔKÏç*HLÎNLOU ‰q Ïó
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/44/f9eb940b8409664fd0c001c895d07667caa4aa ===
+x+)JMU04°`040031Q(HÌK-ÖKÏgø5éFÑÍIf·ÏN°b»{{iDTMIbXI»^Rú†+ví¶Uâãa:ä”¸ª¤<3/%¿dÎ¹¹ï|L`ş/üqÅ³‰K×ë7½ ^/B
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/52/6487f8a3ab6985178dc246822af29d43a87e38 ===
+x+)JMU040g040031QHËÏ+ÑKÏgÈûÏ©÷qÕsQ§§çCJd3¯9¾‡*É/HÍKÏ)Š5K;#½éÉóÇÛ¦nÊ.Û¹Ãá5TQIjØœ9,æKÍªïxúÎÍhË_š«y Ûë..
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/52/be21bcde3d328f3dd264c7639293a30d966f0e ===
+x­ÏÍr‚0…á®½
+÷ğ%ÁÎ¸€ê€µh˜
+;şQ„¡£½úâÎEWÎ¹€ç¼IY'Cİ€Q\×DMë³&jE”š(‡-¨ı˜ ÀL„VÀÌòç&Ğ«á0¹w['(YTKw=f‘+±§İËIõ‘ü-â!­øÆşÆô—Ôs=´IÜŠ{ÕÍCÄYQqß¤-MÔK$î>œwbÛî"€…¾’¿j\j-QIŸÇåS PªQ²S„ÃÄÖƒ¤'÷ĞxİœÙí§YÂÜS¹©¼ø²†¥}e©ôj«™|YÿA>Ånotf…üº<¢}9kÂ¢ÉQão›ãJ\¼»¸‚å.~:ü ·ãˆ<
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/57/10b5b23753155cb4b6b1c7d77d58492a1a6407 ===
+x+)JMU044d040031QH,ÈÔKÏg°ß©ówJñ¤³=ºÒU9b»¿„§qCU$eæ¥dæ¥ƒ”}¨şıG=LæiˆéåĞú·ššşC••æ•dæ¦‚T…‹UÙ|ºc±û»âÙƒ¯_û2*šKn E`.Ù
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/57/167a3cf2dc38bbf721cdc1ebeb4d01213719b2 ===
+xKÊÉOR0±`Ğ×WÈI,.)©ÔÏÌ+I-ÊKÌÑ/*Mªy%™¹©zéù\‰ÉÙ‰é©
+ q. #ûÁ
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/59/05eec4e6e8f0e5f22e1e8bec8ec3d1bb0777f7 ===
+xKÊÉOR05fĞ×WÈI,.)©ÔÏÌ+I-ÊKÌÑ/JÍKI-J-Ò/I­(ÑKÏç*HLÎNLOU€Ip Œ¨
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/5d/3666cc1bb2c234e7e3b74095b26b76b9b840eb ===
+xKÊÉOR0¶`Ğ×WÈI,.)©ÔÏÌ+I-ÊKÌÑ/JÍKI-J-ÒÏ/HÍKÏÑKÏç m
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/5d/c5d8b5ff9f3b1587324c4deda013782b47ed3d ===
+x+)JMU06f01 …œÄâ’’J†K)[Ón±$¾i>-éP¿sÁó} %ı9
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/62/9082772d816e819fa53e445c745e80dc715c7f ===
+xKÊÉOR06dĞ×WÈI,.)©ÔÏÌ+I-ÊKÌÑ/ÍÔ/HÌK-ÖKÏç ş¨0
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/63/8d7c18063b81347fbe90145df724f305ecd27a ===
+x+)JMU020g040031Qğñtvõve¸)6W  Ó×nñÎ>™i1
+ı¡J‚\]|]õrSÏÜ=z‚ec–ëyÓ€%±ç´ı„*
+ñwñ)áûõÿ~ğ–U[Íf×g|¼ıZİjåÔ¨’ô|½Üü†Ì5Ş'ªògşú{‹W+äz›Ü´e*ÌMMŠSKJôŠ3æ-æc;tÅåäaÿÊ/*Ì©¾vsf˜ BqQ2Ã­9¿ÏıÈî1Y{ù7g°XSóÒ ›ğTb
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/69/ac4bc9f9250f69fafdda0d2a54d7861e96a6e3 ===
+xKÊÉOR0±dÈÍO)ÍIUHÏ,É(MÒKÎÏÕ/1È«ÌÉÏMJ,JÉÔ÷I,.)©äâJÏW0Ô32Ñ3à ?®
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/6d/891060e8469dda72afa4b2bf2a4352e8aa427e ===
+xKÊÉOR06`Ğ×WÈI,.)©Ô/ÈN×/*Mª,I-ÊÕO,ÈÔKÏç ğ¹Ó
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/6e/ff092ef1aae71542e5cf54741d69d641e95357 ===
+xKÊÉOR06cĞ×WÈI,.)©ÔÏÌ+I-ÊKÌÑ/JÍKI-J-ÒOËÏ+ÑKÏç KÇN
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/75/8b98c12f026c3b99c14e442dd0a75b425b2a1c ===
+x+)JMU04°`040031Q(HÌK-ÖKÏgHšĞT®Û˜×8©KLI\ÃÂ˜z¨š’Ä$°Sş×ß®I3ºp]ªÃ°äæ†uÕP%å™y)ùå s~HHæ½>Y}1R|Ù‚‰ÙZQÏ~Ÿ¹ ’œ.Q
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/75/d4c194a69ef85e2b862fc1c3d3df4a61ecbbd8 ===
+xKÊÉOR06dĞ×WÈI,.)©ÔÏÌ+I-ÊKÌÑ/*MªÔO,ÈÔKÏç ÿ|7
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/78/5176e76c5f7714a9f1d6bc04eac2133a93aa22 ===
+xKÊÉOR05bĞ×WÈI,.)©ÔÏÌ+I-ÊKÌÑR¹™ FAI¥^z>WAbrvbzªLœ v$I
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/7b/e455bb5b630ffd3940ec4ef19e5fe08189f518 ===
+x+)JMU06a040031QH,ÈÔKÏgÈíHxá6÷VÑú%›ök9½XåT "®
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/7d/b1f52de2a57b706ad9adbad55a8aa4a6049208 ===
+x+)JMU07b040031Q(H,*N-ÒKÏgØµe¦we2G6ó<wşíî¶ş	‚***Mª)iø,Á)›Õ}·UF'l©J}ÚÅæ¾¿ :©I
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/80/f318091d6a8bdd851c2c56a5247f66d1838efd ===
+xKÊÉOR0±dĞ×WÈI,.)©ÔÏÌ+I-ÊKÌÑOÎÏKËL×/*MªÔKÏç*HLÎNLOU€s 3}è
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/82/9edc3032acc3a33b7cde2c482fb04ddda52697 ===
+xmÌ1ƒ @Ñ´ÙSP&°»Hğ: HœÁ01¨ãíc™"óëÿB©APß]æ×’DÚsj¨³nø:Jƒ_â¤‹ÿ´v ä*H±XÒ{–$npıyr•¹è\Ä†êL2²!dBGD,Ñ%1yNş~ã®7£Ì)ŒûaÑ V‡FFOØZÇ=Üá·‚7´
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/87/2e6267b0d028a8babb3d220e0c02c7624261b6 ===
+xKÊÉOR01dĞ×WÈI,.)©ÔÏÌ+I-ÊKÌÑ/ÍÔ/IL*ÖKÏç*HLÎNLOU(Íä –¦˜
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/88/a06d50639ce1d5774cd03be39b6e11414c2794 ===
+x5MNÃ0FÙÆ§˜zC‚ª$TP¥n(*•8ñ¤µ˜Ø‘ãĞV¨œIÿ|ö<¿qA®€Û›»‹F•Ÿj‡P+c…0uã|€XD’ÜNòLRğbgÂ¾+ÒÒÕYÈí‰\](¯MFªá”Ğ[E™G«Ñ£—"¢êl9 ã¾ET†ãĞ{˜/àÿ^ú†‡÷íózé˜qñ}OaÖr=Àá}m.™j L`õĞˆMÓ•
+ŠÈÆr¥¡†à ô¨ÂÈ†r„Ïå Àœ³ˆ4Vè¥ÒGlƒw§˜•£Êy˜ôávï:ÒKr-úQ–Á÷¼$b<—*EW1«eõ_g,6@ªy™>fGôô…6´CÔqº%Ä&¾ÁûWCdZdm ¿û3ËaµÙöŞgñ®oŒ‚
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/8f/c7d9bdf60efaf538dc9c4635ffdcc12ed05b35 ===
+xKÊÉOR06eĞ×WÈI,.)©ÔÏÌ+I-ÊKÌÑR¹™ FAI¥^z> < ø
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/99/906cca82d579ce20a788cd33bb20c0a4e33cb5 ===
+x+)JMU043f01 …äü¼´Ìt†3âM}İTÊW)õ›±6×}1„((JÍKI-J-bJiÿ±xuf«xï!·&­OsWÔY@•”&U2Üõb‘VØ’YäòBİåÅ×Ÿœ4Ï„C¤KR‹r3ós¸®kíÙzçŞ£z‘Nï>û±\ò‡()Íd(íqPŸ)ÇzæA?İË£¢µd A[
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/9c/0437a5367a01c453b8e5ee4632b4c0fa29ab0c ===
+xKÊÉOR06cĞ×WÈI,.)©ÔÏÌ+I-ÊKÌÑ/JÍKI-J-Ò/I­(ÑKÏç L-\
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/9c/ac843e4de062568069e6dbd2ae0dfa936262d3 ===
+xKÊÉOR06cĞ×WÈI,.)©ÔÏÌ+I-ÊKÌÑOÎÏKËL×/H,*N-ÒKÏç JÌC
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/9e/a30e0356c2d444c9c34f79f42403654d3e9c98 ===
+x”ÍnÓ@Ç9û)¦.zHVˆHU«JıŠ*·(‡õzìµwWûA!¼OÇ“0“¤µÓ›½ÿŸÿ;3™¢1¼}÷şÃ«ã#½iú;Ò/3&X²XIj²ìfÆ(É¡
+Æ­²Ï³O¯/¿åô!¬ò„\mTğÁE¢ÃìêvöåìM¿î>ª-…‹Å* kó…4ŸiÙetEõ€èP—èĞ	¿”üà°dOl6 GRh»’½¯–kåŸ¤ÓÂ[Ü‹±“*£Ã‚²µúg+Pµ‡{åÈ&“Tÿâ/!PeÀìæöîz¬ø¢•¤§µÙÍvï'+GwKe†úf,êºy˜Šó,àã¶éml$7î°cÊ÷?F$H—æaøFF‚,ü(`¥Æ"[SjqØgMñ„—¤ëCfÒÒ£íş€;ÕÒ@~™šÁ:ó·C¿$ˆ#ŸNó¬2.i^?ÒB˜_,~æ§Pşö>iË?äYi4>±®Rg÷fé­s[·ø¶U0ŸÃL*6L`‹Å)ğj¾x:¢Zn¤õÉ¿,„€??ß’+Ú	èÏï_p·^x}¶ıªë¦®•Bï«Ø4+Nÿ/ùï´Ì
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/a6/13d63c2939a6cfc14e393dfe5af8d2cc4c1d7e ===
+x+)JMU06f01 …œÄâ’’J†z…Õ<¼¼‘5G¶ÿ›“[ÎĞs) âİ
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/a8/782e717b0c0d0d597cc4b7fe9c6d77008cd265 ===
+x+)JMU06e040031QÈMÌÌÓKÏgØ5îìÅ÷£lòÔø–ø3Ü‹–^Ã /hË
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/af/64e0e36c7995eba9f0175875edc643a5aa5e90 ===
+x+)JMU060c040031Qğñtvõve¸)6W  Ó×nñÎ>™i1
+ı¡J‚\]|]õrSÏÜ=z‚ec–ëyÓ€%±ç´ı„*
+ñwñ)‘èÉ(025©ş¼ŠÛ}ú”ĞÚ~_®› B2P6öè­ÿç[‹¶ùø¾] \¡íşÖj@z¾^n~
+CÓ¼;Fk/¶®¹§ã¡¿Á÷îRµéÅ¥¹Aû÷Ü³5ê·½”r<yÒäÅ¼Óòù 6dæ•¤å%æ0œ`M|@¯Šó%‹‰úÜÎæ§Á+ J
+²Ó­6W›6M¿–ÀåÑıà†ìï{«­075U(N-)-Ğ+Î`˜·˜9ìĞ—“‡ı+¿¨0§úÚÍ™ ‚¢vÛ
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/b4/61ee3b63b5e4229cb5934e0b8297e14df12b9d ===
+xËJ1E]÷WÔÌé§-"îDÅ¨$•™@^¤+3ê×›D\¹IÕ½çDEï-Ã°ë/8š±'Aİ¨¦yHâlÄn.§´ûÄfÑ$ÌHH=éÑt(G!Õ„­œ§N˜®¥ŞL£œD×¶¢ÁÂ‡˜ExsÑKÌÚÂ5~·]·»İ{´n«¢¿Z9õc¿=lD/DSo+'ÓÿCÈW`}räWôÇDáîTL¯4T€ ˜’³
+ÙÆ .ÆÔ4¸–-:ûN¿×L•ª?¡)Û°ßÖÑgb(éï(8Y>€,ÆT‘åT›êÒ¹™+RŠÎ}Å¼$Là£.  'àe¡Êt¢¬p¡µí‰|<”P_4ëh9ç¡Ö q±
+ÎEqÉ+jµ5v_ò§Şêüş0“¯
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/ba/9f9d9ba3df5a3c6e260ea44f00de5b1bac015b ===
+xeMNÃ@…ÙfNae•H‘XTbÍ*UjEË‚å4uŠaÆ9•!q6\‘#0‚X°²õüù=Ù6p9´¶~±;o‰!ßQ(L–7^óTB—›Ò˜&r=0E	o&›L`•X‡€¬Ò·X¡	sÛ©ö&KÛÕR’ê¸È¿¿>?`¥V”x7" (Ø:@Õ UUå)éè½^\/®†îfLJÖÑ¡ÜĞ.ŠU
+­•e¤V¨±…E‹|7AŞ¢üÍÉÿó X®átô)G£y°[¸›$²’Çá¬:v<†ä_Ò¦Ÿ<ÁÃöÄÛ°äÛôû3xN€¯¤P;´ìúÊd¡«n’R\”æİü B«{
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/ba/b4994b7963086b039e47100fb738a0dd85fc52 ===
+xKÊÉOR05dĞ×WÈI,.)©ÔÏÌ+I-ÊKÌÑOÎÏKËL×/H,*N-ÒKÏç*HLÎNLOU€Hp \ò¬
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/c0/8b38a70333a437d92d4d816e8e0ddd6ed42de3 ===
+x­TÛNÛ@í³¿bj©•Œ£ú’Š—¦)E‚HDŸ{oYïº“uEü{Ç»›H\ªª‘¥ìmÎÎœsfR/`øixü®ÉòÛl‰@¨
+$¤ u£É@ ÿÂ²6¡Q«Œ¨1Üt)LÕ.Ò\×ƒ¥>\Êëãtx˜kBø¨g•İ`}”ñ™²ƒ8Ì}ƒ0mPµ2xg`e¨Í<Ø»:¡
+İÁAş°“à1˜¨UK›XÈ3)WPeCVPgB©³"([•ƒPÂD±Gõõ¤ç:¿ÎæöX÷Àöì%v{)E(L•@…bY†2	a$ö¹
+µŒ!:ØH ‰4m®e?‡Ñ	Ø2Îl*ŸíÚûPBú´zÖ	MKª_L€H'=P…e&$`´­DdRüF7‚]h/Œ-c\DÃ]ã¯WÆÓ,ŒY ¸"]2˜=¶Ãëw®+²s¯ÄÒJhu‘ıÔ”À±ƒÿ› ¡ú€á+-ŸHâhÙ0Hè×ßŒÿ¦©Ë¨ëºÉŒXHôHsj1î(5±òéÌqâÌd¹ÚŠ1f‹tÎÚ×Ùkœ8-X—ó„ËíUà²xA6·™^d·èU·ÄÊŞu5ìz)ıŸNz!¡µ3ã+=Õ3Cl’ôØûıäfr=;›^Æ ŞµW¼e¤ŠB'*x”Õ}9Şî7âÛ'àaC‘û´l»3ÊÍì÷[³J·²K½Bîò…Ö›òpLê¹İ;új—5_Ú²d¶oÇ.ÒîöëHWZÊÉšu|²´»ş:ÂWneÒ÷Ïå±İzjé9R-;Û>k ¢¼çë
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/c0/985f354d462477a37a228d333605837ef43011 ===
+x+)JMU07b040031Q(H,*N-ÒKÏg˜³¦ÅÎ÷ARXCæ³Û—Öñşšœ”tª¨¨4©¤äËdÎ[‰ÎQ¿–éß+îâyr!Š‡ ¶“Á
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/c2/489edf976e6e7889c408e4d5b5e879a6ba7551 ===
+xKÊÉOR05fĞ×WÈI,.)©ÔÏÌ+I-ÊKÌÑ/JÍKI-J-ÒOËÏ+ÑKÏç*HLÎNLOU€Ip Š°š
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/c8/056593c02e7a09e9041234279d8983e553a930 ===
+x+)JMU043f01 …äü¼´Ìt†Ú_u-­.Èº¹v×Õ¨®%ËX&q@¥æ¥¤¥1ˆo](¹%e'›xV÷­ˆ¹¶· JJ“*Â¶n2Ù²mãñëµZR)ìé’Ô¢ÜÌ¼Ä†“ÄÌ¿ÎëŞ»Ø0F©ä´åãsç·ÿ‡()Ídpùùz
+wgšÿ…Œ'¦^(K?µd A]Eå
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/c9/d2eb9bea139bac95deec122308ee279f00769d ===
+xKÊÉOR0¶`Ğ×WÈI,.)©ÔÏÌ+I-ÊKÌÑR¹™ FAbQqj‘^z> m°+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/cb/ea66965464d4e9a347046b395ec7c6906a8dd3 ===
+xKÊÉOR06eĞ×WÈI,.)©ÔÏÌ+I-ÊKÌÑ/*Mªy%™¹©zéù\ <ã
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/cc/afb91cbb471f6495b7032ed5dc62f04cc21959 ===
+xuTÉ£6Í™¯PUÔŒ©IjXlŒñxÃ¾I 0ûb°¿>d’SÒ—îz­Şªõ:jª*€(ªò/CÏ 	’™À Š°¦)Œ-D¬¨Xaq„dHB¦	\KzV€	4Ö‹Q	E0‘¨†¡@‰É	FP’ş}Oe$2)‚Ta²$iU4ø)IUIÃL”ãDü$ˆ92·¦zıQõÖMEIgà)š_!¿§ÉÊ¯QSı>mbÉ¢¬/‚,Üı7°ØÙ°)øV7=kËé{š·‘şOXÚ¦÷,_~ˆ1·-ğlì{«Áü/œxŞ‘¡ë†©ë¾á¯šçæz2S$>Gåx+u]OøÔ×w^‰Î³tÁÔ“ö-ß)™œ†±2‡Ì4™. £sùuvš9Õ{;Åá™"]~¸Œ„Ù‹tÎí¶	ÿÜ³í«ñ¢ä€cw§¼ û{"RmßM•§Y“Ø›øŒC5Ô	ÏŞúd_Î¶ãÄ[û¬ÄÏğ+Ë_pÃµ¾¡÷,5äÙ=×’¥Š¥a¿_&»•á,—óµú¬…(ö2™…V}ÌYá¤Öà+@:İø¡İC“Í3¸h—ãAŞ¼ì1-¤$‰.É)óQÛ¤dó[âEra[“9”íÂÌŸÁİÊ}|;'³"…PŸw¼İ´°¦cV’~O‘œ/«laeæû±¸äğê¸z\8kvIà¥Œãs““‡—‘ìáci»ÆôØ-ãüôF†®Rß‹Ü8÷®Ã.‰ô—åA½ßÜ%ôÅuörŠ&ìÑ¯ÜÕ2DÆÎ8õ4ˆÜæ—Ç2=¯ w“]3>‹ğÛ-¶ğh4½µ[Ôà¼A{{›†’`Æë¶Ğğ°*q¾1ÈÉŸçöÂ«ã·ùV:ĞîÓ8ïT%„
+_v!m¤íÖ¿dK^EªfÖéj)ÇSôİjØ*å/FHV9{}ÿİŞO#|tÁ¸Ù`ÿÍ‘==şôù¸‹ôÒƒº>;Nx}İìª†®®µ©!íha¹’jh‰fİËI4ìì4äZxØ™u1h¥¾EÑ¶ë9ğ»•¦>÷7'æ[ë¿ÁmXŸ2Ğe	zÖì>€_EôM¡ş!î,ad{6kZV§å—¨©ö8îşÈª¶dÕã²ûøí5øéÿZ”wŠ
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/ce/9de1dcf6516003ff13f1a8b03691a5af2f82ec ===
+xKÊÉOR01fĞ×WÈI,.)©ÔÏÌ+I-ÊKÌÑ/ÍÔ/ÏÌKÉ/×KÏç*HLÎNLOU(Íä ½ğˆ
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/d0/568b44bc98069917655fdfa088acd812003581 ===
+xKÊÉOR01`Ğ×WÈI,.)©ÔÏÌ+I-ÊKÌÑR¹™ FjniNbI~‘^z> f 
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/d2/64b566da0460c3d9379662c2760f4370e754be ===
+x+)JMU06e040031QÈMÌÌÓKÏgèX<çáÕrŸÖgç	:ú¨O 5+Ş
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/d3/74c2451ede754ac2cd6aadedba4c47573d0e88 ===
+x+)JMU06a040031QH,ÈÔKÏg`<÷Efw×7ï…S—¶W†¦(”x¤/ %†£
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/da/0b7570de4b7525464c2de492248d7c8e75ddc4 ===
+xKÊÉOR06cĞ×WÈI,.)©ÔÏÌ+I-ÊKÌÑ/*MªÔOÊÌKÉÌK/ÖKÏç K~P
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/da/9cfbcef86b8c34add3fb09531678026803a56c ===
+x+)JMU°4e01 …äÜ†eÂ×l4-—?ègiû/êÇ¥3>²uÙÌ¼’Ô¢¼Ä†™rN5]­<§°¼ã¬ñn…KÛl…()ÈNg;·œY†oÉë¥Ïî÷İ~Ìµqÿ‚' E+ı
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/dd/4a041b20b4697244e82744e8f5c0f24229cc57 ===
+x+)JMU044d040031QH,ÈÔKÏg(½rpÊ²y?â´Ûô¾|ß+ñÍîPI™y)™yéÅ e·¸Kîy—ªºùè>™¤Ò[ÓWz÷TYQi^Ifn*HÕéWiÓBR®¼\ìÎ’mwüØ„¬ŞË k1ñ
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/e0/bd9eed6f3ab60bc7a2b9730f32e4f76b703220 ===
+xANÄ0 9çş «$vã!ÄWÜÄ… ¶Yeİ¼^ø ·ÑFSú¾7ƒÈôdCæÊ%dŸpÉ‰×Eghª+GZÑOZjdqwzŠˆ	µŸrÁˆABà)qLòì+ñ4Ó,NNûìÌß[ßµÁ«üá1¼ìÒ¶[éû\	3{dxöä½»ìõiúÿ‚[UìÚÑ¬ÉÖ~î£i1xØ8‹CA
+¥_°¶MîğVü
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/e8/02317aee9fb0fc48f4d832a7dffef7cf8490e0 ===
+xKÊÉOR05eĞ×WÈI,.)©ÔÏÌ+I-ÊKÌÑR¹™ FAbQqj‘^z>WAbrvbzªLŠ »”|
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/e8/921637f59e8bbda3315c2274cb39e3cecfb7ff ===
+x+)JMU044`040031QHÍ-ÍI,É/ÒKÏgøûE :ı‚òF	Çß
+!Ou£Ú# Ê
+‹ŠSÁŠ^0V½›¿áÇ—FËïÿû~¾eÂ˜¢’J1eÏsâËEV~¼¶‡åÕ!a«É«” ‰Ü1!
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/f0/7bfbfc27561ce55435b823557fed28d08282ff ===
+xKÊÉOR0±dĞ×WÈI,.)©ÔÏÌ+I-ÊKÌÑ/*MªÔOÊÌKÉÌK/ÖKÏç*HLÎNLOU Ip 6i
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/f6/5a92d872d99236dbfb9b66503a06dddba55878 ===
+xKÊÉOR01bĞ×WÈI,.)©ÔÏÌ+I-ÊKÌÑ/ÍÔ/HÌK-ÖKÏç*HLÎNLOU(Íä ©R
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/f8/18196eebc97bd15917a6a0916b2a5ae6fbccdd ===
+xKÊÉOR06bĞ×WÈI,.)©ÔÏÌ+I-ÊKÌÑ/ÍÔ/ÏÌKÉ/×KÏç ½²
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/fa/049309da61435afaa62fde738a0ce4d05a0c06 ===
+xKÊÉOR06aĞ×WÈI,.)©ÔÏÌ+I-ÊKÌÑOÎÏKËL×/*MªÔKÏç +Šv
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/fd/f4105b67d023b11841fb812054e52d5b208758 ===
+xKÊÉOR05gĞ×WÈI,.)©ÔÏÌ+I-ÊKÌÑR¹™ FjniNbI~‘^z>WAbrvbzªL’ íZ
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/pack/pack-d8903a024f15c3b70ade662fea5009d76dcb651d.idx ===
+ÿtOc                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    QÌİÅÈ±jEÌ5P¤]¡0†ùÄ#6>ÄŒ21¡VraHÔu”šÊ­óò³‹ÇCdÄò£„M¦W¶®ÑYP‰M>£¹–\@X áÉÈtj5ÉN¨¨k_A[6         iØ:OÃ·
+Şf/êP	×mËeƒ3Ë.‚Ïç±ü72ÏC`@2Q%
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/pack/pack-d8903a024f15c3b70ade662fea5009d76dcb651d.pack ===
+PACK      ?xœu“ÉÎ›X„÷<Åİ£„Ëd@ú;Êe0f2Æì˜ƒ±1ƒáéãtzÙ9›:*©¤’Jß8ä9Hã8+è‚Jh>EÊ1ôI™‚Šia²xÇrÉ.Î!‰ÅÓXõ@÷ÜW`ö]Y¾âö¿÷;M“?Ë.®Ûïißı $Çr”@3;
+|ƒ„ØÇíêqÌ ÖãaJÀ×½òG»ş,ë±š’¿ÄÊGùªKğí÷‰ŠªÁI=‹¦‘ë•}``yíS!QBÈ½Ÿëé*%2v¸ib½ªE5rŠñÜõñŠXRšİplŠ–˜=Ğ­3i
+—çÈ.kyAšç7UJjäoÈ7ç½İÃ½»ÇµÈ‚fíØ ÙÎàP
+8û¡ÊnìŞà™çÂ³ø^+=›%Ş3tÅË+¤o}yÿ”¡æ²á¥(Ä©Û˜°dòiQ–H¥ËhQk3èOAÑí½·À`½S<6'&[G)aiZ]îäÖ€ïÂÏcÆS¡87šá€ùE,¿'óF£a=ÈÔÖ÷\ÔÆ«<bôØ¥†…=cp†·fº¨©œÆ!œç5ùiît<WØ-nã§°ã=¼İêÊƒI®¬f(B{ÁÍÌGgpVí‘ƒ[Y7bvÑUÑé¤V0#g¥Ÿ~Ÿaâ¬ä–»{¶qµ‰«ë[s±åµÉ¶=3+„ùÁ?A"$Fö‹AÃ€¨BF¿o³È&+¶ƒÇBuwğuĞ5~‘Í÷X††ÕÛ5¯*œ‚EÂaìä‰7îS³0Kb²Ë£Fæœ4Ÿ¡`¦l½â¯tƒ·n¹T·:´Ö·ë¹±<Sš:Th%Â€°n[6¥[›ÁSS;.êÉ§¹kõl´ÉñÏøìnsOÜD™È’HŒ­eôÔr·¢¬‚bÄÀáÚÉÕ·!9F´‰Ü^S$E£†Ûqå”ê©zÈŠƒ?ØA_auı'â3*]}GpĞÛŒkwa>Ùó9şèàg¡NÊ¥Àş0¡åÿ'ÓîõXÇ-øŞ/^D:¨¨xœ340031Qğñtvõve¸)6W  Ó×nñÎ>™i1
+ı!J‚\]|]õrSÏÜ=z‚ec–ëyÓ€%±ç´ı F	¼êxœ\[sÛÈ±~Ÿ_1¥KU4wíœädW©­¢$Êb"SZ’²£·€äPD–ÿşô×İxñî‰+[$0ÓÓ×¯/#kÿ|?ÙOÃñp2¸·OW÷£kKÿÇÓ¡9ò4ş|q¥O‹Ü~ìÙ¿×¹³~úéƒ1öºØîÊôe]Ùóëúğ¯?õø+{[:g§ÅªzKJgo‹:_&-Ğ³£|Ñïûg<“äß²4·ÓŠ®zö6]Uk{›EÙ³W…¯ğüçıñã‡?¾ÿğ§?Ø§éÀØá«+wQ‘z»uå&­*·´UaDMò¥]¦¾*Óy]9KÏÎië¾L7¶XÙjMoféÂåŞÙe±¨7.§ıéy»X'ùKš¿Ø´ÂòyQÙ$ËŠ7·ì›SÌá?¥K6óÌá©ÙÚ…å½]¥İĞa¬ìÀKçÓ—\È®’oôá[²³»¢.ÍŠ¸±,6øÆ¯ùy:ÓE'®úÖ^íè0yU&ˆ®h/–§Ë]™dö±ÓÖæ^OGgHóÊåKÙê¥Nˆë	[Ùïm…ïL ùı{zd:}MaÓæ8´åƒ¯ˆFokO
+Ó'Roº¤Ù@Z²İf$lÎüaÁ¸®ê˜VuŞùˆƒ9Ÿ&Éw¶ wJ»-‹—2ÙØ·u•ëj]”¸´!å 'MíE¦DÒù´Ø8}í”šv·(H‡ˆ}ó	Ì¾whO,Í}å’eÿÂÚç¢¶‹$ç³î¬ĞÂœW‚=	°(Xµ¾®]nßˆ¯[—|3˜©¾A¥[¹²Äiˆ*¿ôÔlKÚŸøPŸ¢Ì¨^,Ò¤‚R˜uò*”#²'1£úì¹ªNùÂš`ØÆˆI¯´µMWXÚ¾¥~}Ñk¶¢³,\úŠEêr¥—$˜’öâÈş*^$¥£WñŒ*jGéuÒ=K4.„J,’ÛÜ½	½ï—¢Ca¹oyñÖ¬»,°¦ÇÊÄgÏÒ™xµr‹J,‡½g©ä.âeéÀ©”ÈËòÄŒyº4¤«pY`¦ËÙÒuY	„C£ı7ùª€TJØmÉ”§úf&ïtv!‹öYRñâWV	˜ØÒ—é<ÍÒ*U7„•…£æ¨DcNö@‘²S,ÓÔ—YqK_¸ß’Í6£‡ô‰£Ëùz±¶I`9ñjí`u†~ªR>1»»r´ïS“xIUÿH;RZ*'æÀ­´\`¾ÂŒ,tµ/VÆïî©3½²cë5ª©}k"Í£u¤~M*AÏl‚2P¤âUEaè_ii‚h`Ãî˜–ŞS\«ŞH¦•ÛúŸíù‡U:»\'µ4ç/ˆdçª&Q´z[§ÄTğÈó—™{!3ç(è9BkìÅ¦5à(ÄbŒ÷cª™'A.ÄØ{’»Õ£`UH­1(¼*œa†»™k(®¯è5ßˆB¼i^Ğû%‚Ğ·äÓub	b´:1L|Ên˜>ß8ìâ2/±`›?&
+sĞgÔ[øXƒˆ\ó”ƒ(ÄyìXHÒ<Éz´‡	1†A‘}Ã¡´,–õBÈàé’vbrÍD)DkGïèm]q€u¹Å×Ù®Ç›Äî	$UkB¹i/ŠöàeE!„O¯±q‹¯+„YÒ;øVö ¯Eºäı—ğ¥œ˜âWPF2ÎD˜ŞN"Í—ékº¬A”-æìHd“ÎÅçÖ‘n.ØÚ8­Ûeèo
+C®JÊ]_&éÔ…ÄÌÊÃß$K`»È\¢ô@b~óB-E5UµŞ)Ú€—§Á÷æ¹„ÁZ?@°-äßX.Ç§‚N(^kÂPè½Ö}©®Ñ¶…€Uxÿ}KÏ†“ÏS;ßØë‡ñÍh6zOííÃ„~||?õìÍh:›Œ®ğ?øùáft;ºàlùcŸQÔ1Ø¤ºÉœ§ã¦y+Êoê&€I†Ş$àñ6KTy¡!­Z"OvŠ}7„FI­Yšº	FÂĞ ¤c¾ÈàìQè;#xíˆ‹=Ã ¦!ŸcDtPÏNôŒ2OÄ´yç°šÙ8
+zÖ¥|äè¬u‰Ôô•ÄGÊÆ«ñí³äíg1ğ”i¡“Ó¶ò¬²Mu»³²İ%ë#‹Qš$'€³õÇÿÛê%	ÎÏ3j¼€eçwä&É+¬ˆÅ½ælÈ@~‘Õ òØ¢¨¡øoõëÜÉØ³x÷3ÀĞ!üºš	û»d¹,ûÌÄÛ3
+$g¤Şòõ¯‚
+å+PÖ)#é’‘%Ph‹–E;T.Åß2D«+Ÿ²ıS8¥Õƒª$p+SÖùëÕCØã–=…o¼9Uò	Å&~ÅDÀ½È½W¼!dË}jZqx´ŠfÂÎçäİ8,ç…Üˆ›;ëìÅèœG(¾è›¯‚vl£deìµ<v	A¨9ä²p>ôÑ$»?’Ñà¦Ë¼ó1¨xc¤æl!
+	5¡22>òù®Ã¬Ù¦‹º¨}&»“ÏaÇNºKŸlaèmè”Èø)ÓZšz=Ä"KÒq…ˆ0àÒ~sn“€(Ô3òšá`©rÇJˆÃ'sïrÚÎÖ,mğ#Ê6WŒPA—u¤|”àØt“dIW@\û4‰ª‘’¤=ŒdÔ«]ï<G¦z-Ær7ÙIĞŞNWI4[õ08sƒ•"0†ü[ÈÒ‚fÍùØj‚=^QNUW˜à1Õ³ñlôDÍAr#ätÅ=¬¢§1êd×Şu„êàí‘P2ÕÃ}0Éœìöˆ^’júŞ8'J"§ğ.
+ê?KˆN.ÚŒ`‘Ô^Ò‰@®ÒLÂç‚xËŒ¥3Â¼Uåx¿Ê6Næ·øY!x %R/U<yJ¡Âü€ÖM0 Y6â1G-Kó\òéXæ‚3Ëh¬¬š°ÎŸy	u8×TÁòücğb…Œ¨¯ÈG$ºK.}FˆbkLËe³
+è¡_¿¸8¾a}ô9éƒL‚¸K©Ópª€RU™ ‘ŸÑÃ“£%%ˆÂJè(I’*Rƒ†E@õøõhAFŒi®¡ŞT.)Ò–ğœ%u)œ|	¡P‚B‹>åyQ“wA•Pƒ0EÇãÙ£/áôƒÓ‰Ğ9 .%3½€ÀıP+:š.ÚêWÚØâ#Œ/¸ÍââöFÃ¨Ë²¿°œåÌ·°¯©{Ûó‰¼J‹ğÎ‡¿-»«Ÿ`;!»ò.[…úcÑÆK ÖqHo4A˜/%ƒ¼Ãò8±
+§9Dÿ©ÓRê1²âŞbıÓÔPøÑ¸>§Á¤QWŞ²µNLM
+(@ß'”Zï´ÃüAjÉ¯:i™=K¨CÌAGâ‹œVãª.QÉ ±…xØ;2>¨6ğ
+÷6ÄâWäd!6A, [h5-®e·ç,(²5ä³%íù#®}$~okÔŸëªyÁìéœO6Wèmö<œoŠ‡‘Ì$õ˜böc
+ûÕojÌ’5B‚¨o'dºZp[‘œO0@ÀÂ”Bü†ê¸ŠŞ@´¥n0fÍÁBJ#ô'¢r¬Ò½$å’bËŸ^²oˆÒR(›Ñ‹½¨ J¹_5şRùÄ±¸(ª2Nõ•‰ËHô˜$w%:˜X)
+Ğs—–¤´æ¼¡İŠ³ã~s¥¤Â¡ˆ&u"”3²£Ìò§¢$4—¡²²)	Ğ™G92‹T:=8ºäå\
+ËjÊ#ç W-dö¡ûGşğ;@ä?'öµÈjÔ÷W”ôúª()¯R—ŞO oë„æepuâ5Y§‘¤rú>Rß?Â>õÈ %–ôóñ!ª˜ÿõ•P'é-êŠı Ù‘ğk¦Áâ>0-ƒ¨SŠœÊgjSRŞ ´ği° ¼Z!ım¤Ï2Ç¡®”ú2ÇÁY¨÷ˆå RğS›ƒôÔæƒÕF5…ï A	5İã°€UxZ­Ø$eJú_‡"Q[0DÌ0vI,ì5€ìğdIcOŒ¸{ö5ÉRYx–‘w®¸'çÚ¹¤ä¦M›U0>b‡°ë)W •£³%Åè\z{Œ‹´Ù?W¨­Œ‹õµÇAXxÏ+ìs<
+ÑûÂéÈqŸÄß?&ƒÓü—“ü2XœÒ®4ÄSD)+ÃSÌ, 	ı{=©GDáâY’-¹ø3E1ÚÖ•êÀŠK‰9€(<%emÕPE@ĞÃû}1Ôú}ãåó6ø4i´Y9ñ¥”êÖóæÂ}E.fÙªu*RZ¸E(âØ4‘¡1§UÛnbFüäæè-ç1ÑRkL_v7¼»lz3tÑç´IT)m“Jì²Úsb’x_,ÒP#H øn•æ©Ô]‘féóâ‡Ët+ÍelâˆKµLÆ°Õò,KbàĞˆNyG‚ÓíŒß:–¸X¶wpØ\¸İ‡¨¡å8tö¸QØTzL¿v¬]ª…º2ñhÎ	ˆœ.ZKØ$ÿf°!ftz.'ÅßH]&ĞÄÃ_è	Å¨RrV¿óA7®1ÁñvÏD‰¸ZçŒ[˜æf+£¨=Qå:s—{äWh!Z+² tn´LÆŠNôZ·ÖFÇ‰¶¥Y¸J­¨6¼e×É5ƒÊ½´/Àm£¼}Q3Î÷æ¬ìxI4,€ë—uäÛSíKs³¥œ):‰Ù«EÌ`Èğ?-d€IHŠ5”ıq	]àkZ:PÂˆ¢Byİo[”q9}ÒH¼y„TĞØDy‰”b[†8o‹“ÛŸŞî-&QAn%5¢@¥±A$…;-Ğ#d™Æ ¹?ÔøV©X13BÇ¥‹  ZTlZqaˆ!-ÛAœ†0¶–²¸â@ ¥ƒèyÑÿVu&%KJYtÑ…ì.Î5¡‘Ûj/ó)J’¡OÍš£“ìk›ã³†£ù‚_Š¶İ®®ôÈƒŸªA•ßï|ÈŞ$$e%÷ëÖé<­¤PŸ%oM#_óÄÃóÈ:[
+´©ç;é‘qµ¢ƒ¯÷J÷çZ^<Yb¿Òz‹FkdÿDKºWŒ_Ñ±F½1ız|BqC¾Ùcâ^†£SéK¥J7NñÉ÷şïœ¸ŠçöH•r°ÆàÑLè)ë724"FÜ­$F½ş@Y7»¢
+mw¢/¦)Ô=¥´n¹ªKîVufO4kKêïl“kªoUÀzM¬Xsƒ«oº–¤Ã*’(±¥ÿ_@N­jC)òÆ|½„ìûv´’¸ÎÕ2Ñ¦/€@Iû¿ëåWò£DÉ©´ŸQZ©<C÷ å{.çMª£‡Úº&s­¿è™H3Y ;ç:
+ƒC	UüP¶6n=õEÓú#3©è7[ìÙHOšmbË(}bß&2~W¦/t
+¯ÇıBÁ¸Ç ©—O7uFfê¤U$íŠ!/
++[¯oâ¦M4·çH–\|^ÓÈ D ï ˜'lO' ‡”’ İf¦¨3Áq2BjËbGYÂî=ODÆÁ„°9?A½OäM{M,K
+LkpÑ¾ù‰²Ht9"{Î+tøÊ@TöÎ‰IÀÎR‡Šã?6‡3D?½DĞjªA,äï/.jùÔ£èŸk—HK.Œ¡º\ŒÒ1È“ĞËKÀu–§MËE½ñìµÅÃÍ“¬uá.^>šI5R“İ”ğPÔ”Ø›aÕYÊ\TÈÄÛ¢:êTÜ¶uÉìHÉ$Sk|æŸÄê£AßU ÌOªºÓâWëÂÌ–ê¤nV;í®eË“—İÍ×‰&48]DaèñéPıRêŠ•Nd¶ùuGÄ‚ù{MyÕ¤P}x	ñ[ÎÚ¿å‚<fíg–£+èùv:Ç¼`ªƒÌZ¼nÓdâohà—ÜÄ ßIni‚¶³ëÒ”„ÕŸ¹Ô»=;NjYD)[B`‰_ºÔj½mš½<OõÃ²ÈE KŠ>K2å©+ë×¬3 ƒŞ;µ‚†Ö@_ëŒ”H>i¦%Ôj$G¼.RÆ„³=«‰Õ”§ã@(vAqŸgŞ4GœÜ«ÀÜF+‰ª¾:pÏˆrí‡ÎÚ~•âİsX©f'Ğ<c¢œ•ğYš›BUZåŸïÚ¶Vœ¥‹‹nÑÈÁ œ"'^¾CÇaÀ=Y.¥ê  i¿8<¾]sû¼sÄhâ…Âš4âŒøáæ(=ÒLªî«ËRÌÉl(0-#ÄsÔ^7pKDÄ\:S‹D‚käŠ	ãdÀhxöç‰dæ¤”¡¼¨½Çy±<1`©şÔç1˜“3éàT½(İkÊ­[9Æ›_åŠ†7*ûÃé baMô7oŠ³Åk°í@/)À§ğíD»ß¦%°‡"“‡İêryìÄÜ½°t¤b{x™6â-šYJir"ò0$ck]¢BuÕFˆd\Ó¡áÃy½™»²©1×rVœ«ï={Gˆ§Œ¦é4ĞÁwcJ«+œõÚ$#vĞhKçQù´‹§Ã„Xè¢Š2Œt¶
+ngô æˆ:œ½mgvÇX°×"Û5,E€ùá¤¦Ç©9v9Cæ–~ìì¦Q#ë`¨p0|Âƒpâ~ãyT¯İ»ïajÑ4nÃÄ\7<¦zoiE†Mhº‘±›ûÎïmwÊ^/ù2G±q02o84%FßÌ>ë…Ä0æ;—0ÈòHå—--)’Œ­›m¯|j'¨€\N-ƒ½ô~[àÂUŸÎY©ØMÊ+@2Ø°$£a¤yåEüI¶û‹Pãûu0™Æ³gVŠ}{5¼<M‡vv7´“‡O“Ág;š†9Ù{;íÃ­½¾L>{xn2ÄñZ˜š §øçá?gÃñÌ>'ŸG³­võl´øàê~hï_‰ÅÃ^göëİpl°ü×Ñ3ğÂhl¿NF³Ñø/ˆÑÜÉèÓİÌŞ=Üß'<¿ûíÎ/ÚÇÁd6NÑñetÓ=ÔÙ`JdŸÙ¯£ÙİÃÓ¬!‡ŒŸí?Fã›x¡á?'Ã)ßĞÚ£ÏDñ¾¯ïŸnx4øŠV?ÌˆOt2¢söÀ¬	Ï†Õ‰Zß|NˆãÙàjt?¢-1K|;ši8å×O÷:ÄÓäña:DM,¤Eˆá“Ñôv05ÊØ_ŸÍBÄ]Zãó`|Í‚Ú$kŸJèÜ÷7xÀ„À¨¡½Ş¯g£/$^z’¶™>}*¿§3fĞı½¯‰ŞÁäÙN‡“/£kğÁL†ƒ±SÓ“	Vy‹ÃùØ‡ğHK†_ Oã{œv2üõ‰ÎsD°Æài˜Éİ|ÑæĞ¾ğ{ü
+}Ñ
+ÿ™ÔèÁ~<Ë¨ö³ª‘ÙÌrwµ‚”¢ÕÎÁÕxpEôŒ˜,"ˆnŸŸ†Ói”€·Öñò>¯Gø}OªG²¾®ıú)Òºˆ8q4è¡Š6]¡½÷íò¼İ{Oÿ ÷S(m2X¦˜ş¾âéÉpLübs\_?MÈ´ğŞ j¦Odl£1Åà¼lÍ£ÉM°'æ³½ŒîŸ&:F;?±$ëZ# dÓ‹ë€İÒV×w*=Û±Úg{G¢¸Òcƒ›/#xÙÇ-LGÊ“]AùxÊÛÑiùí#şİ7îd˜jÀY«TbgèÃgxæ1¡"‡¯j]RÎŠ-Eq…Mí´et%Ngù4ª¾ğ•_ÊU¤œVû&PI
+¨™9R¸v½F*"èH¦á9X¥•é	–ÍÌ/uŠ ÑåÑ¦§ÊŒá](İVU¢©C5#¿bJ¹‚8Â)“OV8(nŞŞ„‡y
+[QøF[1h 6×KåÒŠL’xu;mmÊ÷ŠçÚ‘dôÁR¼†_sÁ…`
+`°Öà†3ş¹–·ì¶àT‰'vxŞZKs‚/D “T»ş~òûa° bÀ;BuhdÉÒsJRV–°A"3G	kÏÿÂkuïdÿ¿Ğ¼à££_d_Î_£;Gy_6";R˜ÜŞ'“9ËêøPè±»Éíü¶ï Ìf¦ï4¢j¯[Èmô°É}Û4ãUÎ»³Ô‡@»œqÇVóµ5†*ås@gdV$ÎL•Pæ>Sú—Í=í(r8ãÁÂ0øIˆKìÇnbîİSÇzÂ+|‡Ír/ş"!óztàc½nç-:ã$ß“zh2¥+İÎ–——H|I×ÿ Vn~- ıùï3 ®°`¼	å„xš7qÂ<„ —3¬†ÚÊ"§3É-BJÈ÷¥™”H;ƒ9Ö^ğáúIV–Íèo–~jxN’cÿäåîEg"–ŒÈéàÕ§œĞø«¤AÅÿòSoÏ¢aĞ¶kÍo/(íĞk§ƒ«éÃ=!’ûçM_²V¨BØjG*ş/¾ğúö®ßÆ¾Gh£‡—ağuÏAğ
+zãª)4…Üí2Şnñ.&¤/.ëİ!÷ÃÚÙğ@ÓĞ¼­.ëvî tÎ“·ÔVÜ‚Ñ®I»·˜=ª¡;TBĞ›ãÎ1%t\Šˆ®H%Mo<IEŸ=ÀÜ™MAK¾_ß¸²qyMsÿş=|9gİ¾N¥Üüš ½k¢‡å>Ü`æGù”bG¯‡ËòÍÔ²¾½qå…•ëß¥ñÈõ3é‰ä2÷¦4®ÛµU¼ö¢ÎY{Ÿ% terÜ®÷rÉóNçÙŒ[l3
+<lÅï@MåVÆs±+–»Ü©¥sp¾k6’1¢– ¶`uÂº9-ô¯HÏß¡‘Æ£…d^n{«-˜—ñMõ6û;¨±wÉâ›+Ù	şM&Np_œ´d¶#K+ò_zö¡µ2Íøš ¶È=üŸ†›`_Hƒ´|Â?6í0µÅèO,_.ƒ˜èòló{
+šv\»¢ÍÜ²@/Îf^Ò+M5Ç„1r¾Ç	Ç/ÑŠÛ”B	ùV‹wŒ*ğ¾_1ºx¨6‰SxÓ¤á&ø’ ]¸gsøû1ÌñßqXı?†´xœSVğI,.)©äJTI-ÊÍÌKÌá Bç–Ø:OÃ·
+Şf/êP	×mËe
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/objects/pack/pack-d8903a024f15c3b70ade662fea5009d76dcb651d.rev ===
+RIDX                   Ø:OÃ·
+Şf/êP	×mËeIËïŠæ¯’	Çà¤YÚ"¸•ë
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/packed-refs ===
+# pack-refs with: peeled fully-peeled sorted 
+c423363ec4058c3231a1175672614890d475949a refs/remotes/origin/main
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/refs/heads/feature/opengl-context ===
+b461ee3b63b5e4229cb5934e0b8297e14df12b9d
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/refs/heads/main ===
+ccafb91cbb471f6495b7032ed5dc62f04cc21959
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/refs/remotes/origin/HEAD ===
+ref: refs/remotes/origin/main
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/refs/remotes/origin/feature/opengl-context ===
+b461ee3b63b5e4229cb5934e0b8297e14df12b9d
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/.git/refs/remotes/origin/main ===
+ccafb91cbb471f6495b7032ed5dc62f04cc21959
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/LICENSE ===
+                    GNU GENERAL PUBLIC LICENSE
+                       Version 2, June 1991
+
+ Copyright (C) 1989, 1991 Free Software Foundation, Inc.,
+ 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
+ Everyone is permitted to copy and distribute verbatim copies
+ of this license document, but changing it is not allowed.
+
+                            Preamble
+
+  The licenses for most software are designed to take away your
+freedom to share and change it.  By contrast, the GNU General Public
+License is intended to guarantee your freedom to share and change free
+software--to make sure the software is free for all its users.  This
+General Public License applies to most of the Free Software
+Foundation's software and to any other program whose authors commit to
+using it.  (Some other Free Software Foundation software is covered by
+the GNU Lesser General Public License instead.)  You can apply it to
+your programs, too.
+
+  When we speak of free software, we are referring to freedom, not
+price.  Our General Public Licenses are designed to make sure that you
+have the freedom to distribute copies of free software (and charge for
+this service if you wish), that you receive source code or can get it
+if you want it, that you can change the software or use pieces of it
+in new free programs; and that you know you can do these things.
+
+  To protect your rights, we need to make restrictions that forbid
+anyone to deny you these rights or to ask you to surrender the rights.
+These restrictions translate to certain responsibilities for you if you
+distribute copies of the software, or if you modify it.
+
+  For example, if you distribute copies of such a program, whether
+gratis or for a fee, you must give the recipients all the rights that
+you have.  You must make sure that they, too, receive or can get the
+source code.  And you must show them these terms so they know their
+rights.
+
+  We protect your rights with two steps: (1) copyright the software, and
+(2) offer you this license which gives you legal permission to copy,
+distribute and/or modify the software.
+
+  Also, for each author's protection and ours, we want to make certain
+that everyone understands that there is no warranty for this free
+software.  If the software is modified by someone else and passed on, we
+want its recipients to know that what they have is not the original, so
+that any problems introduced by others will not reflect on the original
+authors' reputations.
+
+  Finally, any free program is threatened constantly by software
+patents.  We wish to avoid the danger that redistributors of a free
+program will individually obtain patent licenses, in effect making the
+program proprietary.  To prevent this, we have made it clear that any
+patent must be licensed for everyone's free use or not licensed at all.
+
+  The precise terms and conditions for copying, distribution and
+modification follow.
+
+                    GNU GENERAL PUBLIC LICENSE
+   TERMS AND CONDITIONS FOR COPYING, DISTRIBUTION AND MODIFICATION
+
+  0. This License applies to any program or other work which contains
+a notice placed by the copyright holder saying it may be distributed
+under the terms of this General Public License.  The "Program", below,
+refers to any such program or work, and a "work based on the Program"
+means either the Program or any derivative work under copyright law:
+that is to say, a work containing the Program or a portion of it,
+either verbatim or with modifications and/or translated into another
+language.  (Hereinafter, translation is included without limitation in
+the term "modification".)  Each licensee is addressed as "you".
+
+Activities other than copying, distribution and modification are not
+covered by this License; they are outside its scope.  The act of
+running the Program is not restricted, and the output from the Program
+is covered only if its contents constitute a work based on the
+Program (independent of having been made by running the Program).
+Whether that is true depends on what the Program does.
+
+  1. You may copy and distribute verbatim copies of the Program's
+source code as you receive it, in any medium, provided that you
+conspicuously and appropriately publish on each copy an appropriate
+copyright notice and disclaimer of warranty; keep intact all the
+notices that refer to this License and to the absence of any warranty;
+and give any other recipients of the Program a copy of this License
+along with the Program.
+
+You may charge a fee for the physical act of transferring a copy, and
+you may at your option offer warranty protection in exchange for a fee.
+
+  2. You may modify your copy or copies of the Program or any portion
+of it, thus forming a work based on the Program, and copy and
+distribute such modifications or work under the terms of Section 1
+above, provided that you also meet all of these conditions:
+
+    a) You must cause the modified files to carry prominent notices
+    stating that you changed the files and the date of any change.
+
+    b) You must cause any work that you distribute or publish, that in
+    whole or in part contains or is derived from the Program or any
+    part thereof, to be licensed as a whole at no charge to all third
+    parties under the terms of this License.
+
+    c) If the modified program normally reads commands interactively
+    when run, you must cause it, when started running for such
+    interactive use in the most ordinary way, to print or display an
+    announcement including an appropriate copyright notice and a
+    notice that there is no warranty (or else, saying that you provide
+    a warranty) and that users may redistribute the program under
+    these conditions, and telling the user how to view a copy of this
+    License.  (Exception: if the Program itself is interactive but
+    does not normally print such an announcement, your work based on
+    the Program is not required to print an announcement.)
+
+These requirements apply to the modified work as a whole.  If
+identifiable sections of that work are not derived from the Program,
+and can be reasonably considered independent and separate works in
+themselves, then this License, and its terms, do not apply to those
+sections when you distribute them as separate works.  But when you
+distribute the same sections as part of a whole which is a work based
+on the Program, the distribution of the whole must be on the terms of
+this License, whose permissions for other licensees extend to the
+entire whole, and thus to each and every part regardless of who wrote it.
+
+Thus, it is not the intent of this section to claim rights or contest
+your rights to work written entirely by you; rather, the intent is to
+exercise the right to control the distribution of derivative or
+collective works based on the Program.
+
+In addition, mere aggregation of another work not based on the Program
+with the Program (or with a work based on the Program) on a volume of
+a storage or distribution medium does not bring the other work under
+the scope of this License.
+
+  3. You may copy and distribute the Program (or a work based on it,
+under Section 2) in object code or executable form under the terms of
+Sections 1 and 2 above provided that you also do one of the following:
+
+    a) Accompany it with the complete corresponding machine-readable
+    source code, which must be distributed under the terms of Sections
+    1 and 2 above on a medium customarily used for software interchange; or,
+
+    b) Accompany it with a written offer, valid for at least three
+    years, to give any third party, for a charge no more than your
+    cost of physically performing source distribution, a complete
+    machine-readable copy of the corresponding source code, to be
+    distributed under the terms of Sections 1 and 2 above on a medium
+    customarily used for software interchange; or,
+
+    c) Accompany it with the information you received as to the offer
+    to distribute corresponding source code.  (This alternative is
+    allowed only for noncommercial distribution and only if you
+    received the program in object code or executable form with such
+    an offer, in accord with Subsection b above.)
+
+The source code for a work means the preferred form of the work for
+making modifications to it.  For an executable work, complete source
+code means all the source code for all modules it contains, plus any
+associated interface definition files, plus the scripts used to
+control compilation and installation of the executable.  However, as a
+special exception, the source code distributed need not include
+anything that is normally distributed (in either source or binary
+form) with the major components (compiler, kernel, and so on) of the
+operating system on which the executable runs, unless that component
+itself accompanies the executable.
+
+If distribution of executable or object code is made by offering
+access to copy from a designated place, then offering equivalent
+access to copy the source code from the same place counts as
+distribution of the source code, even though third parties are not
+compelled to copy the source along with the object code.
+
+  4. You may not copy, modify, sublicense, or distribute the Program
+except as expressly provided under this License.  Any attempt
+otherwise to copy, modify, sublicense or distribute the Program is
+void, and will automatically terminate your rights under this License.
+However, parties who have received copies, or rights, from you under
+this License will not have their licenses terminated so long as such
+parties remain in full compliance.
+
+  5. You are not required to accept this License, since you have not
+signed it.  However, nothing else grants you permission to modify or
+distribute the Program or its derivative works.  These actions are
+prohibited by law if you do not accept this License.  Therefore, by
+modifying or distributing the Program (or any work based on the
+Program), you indicate your acceptance of this License to do so, and
+all its terms and conditions for copying, distributing or modifying
+the Program or works based on it.
+
+  6. Each time you redistribute the Program (or any work based on the
+Program), the recipient automatically receives a license from the
+original licensor to copy, distribute or modify the Program subject to
+these terms and conditions.  You may not impose any further
+restrictions on the recipients' exercise of the rights granted herein.
+You are not responsible for enforcing compliance by third parties to
+this License.
+
+  7. If, as a consequence of a court judgment or allegation of patent
+infringement or for any other reason (not limited to patent issues),
+conditions are imposed on you (whether by court order, agreement or
+otherwise) that contradict the conditions of this License, they do not
+excuse you from the conditions of this License.  If you cannot
+distribute so as to satisfy simultaneously your obligations under this
+License and any other pertinent obligations, then as a consequence you
+may not distribute the Program at all.  For example, if a patent
+license would not permit royalty-free redistribution of the Program by
+all those who receive copies directly or indirectly through you, then
+the only way you could satisfy both it and this License would be to
+refrain entirely from distribution of the Program.
+
+If any portion of this section is held invalid or unenforceable under
+any particular circumstance, the balance of the section is intended to
+apply and the section as a whole is intended to apply in other
+circumstances.
+
+It is not the purpose of this section to induce you to infringe any
+patents or other property right claims or to contest validity of any
+such claims; this section has the sole purpose of protecting the
+integrity of the free software distribution system, which is
+implemented by public license practices.  Many people have made
+generous contributions to the wide range of software distributed
+through that system in reliance on consistent application of that
+system; it is up to the author/donor to decide if he or she is willing
+to distribute software through any other system and a licensee cannot
+impose that choice.
+
+This section is intended to make thoroughly clear what is believed to
+be a consequence of the rest of this License.
+
+  8. If the distribution and/or use of the Program is restricted in
+certain countries either by patents or by copyrighted interfaces, the
+original copyright holder who places the Program under this License
+may add an explicit geographical distribution limitation excluding
+those countries, so that distribution is permitted only in or among
+countries not thus excluded.  In such case, this License incorporates
+the limitation as if written in the body of this License.
+
+  9. The Free Software Foundation may publish revised and/or new versions
+of the General Public License from time to time.  Such new versions will
+be similar in spirit to the present version, but may differ in detail to
+address new problems or concerns.
+
+Each version is given a distinguishing version number.  If the Program
+specifies a version number of this License which applies to it and "any
+later version", you have the option of following the terms and conditions
+either of that version or of any later version published by the Free
+Software Foundation.  If the Program does not specify a version number of
+this License, you may choose any version ever published by the Free Software
+Foundation.
+
+  10. If you wish to incorporate parts of the Program into other free
+programs whose distribution conditions are different, write to the author
+to ask for permission.  For software which is copyrighted by the Free
+Software Foundation, write to the Free Software Foundation; we sometimes
+make exceptions for this.  Our decision will be guided by the two goals
+of preserving the free status of all derivatives of our free software and
+of promoting the sharing and reuse of software generally.
+
+                            NO WARRANTY
+
+  11. BECAUSE THE PROGRAM IS LICENSED FREE OF CHARGE, THERE IS NO WARRANTY
+FOR THE PROGRAM, TO THE EXTENT PERMITTED BY APPLICABLE LAW.  EXCEPT WHEN
+OTHERWISE STATED IN WRITING THE COPYRIGHT HOLDERS AND/OR OTHER PARTIES
+PROVIDE THE PROGRAM "AS IS" WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESSED
+OR IMPLIED, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.  THE ENTIRE RISK AS
+TO THE QUALITY AND PERFORMANCE OF THE PROGRAM IS WITH YOU.  SHOULD THE
+PROGRAM PROVE DEFECTIVE, YOU ASSUME THE COST OF ALL NECESSARY SERVICING,
+REPAIR OR CORRECTION.
+
+  12. IN NO EVENT UNLESS REQUIRED BY APPLICABLE LAW OR AGREED TO IN WRITING
+WILL ANY COPYRIGHT HOLDER, OR ANY OTHER PARTY WHO MAY MODIFY AND/OR
+REDISTRIBUTE THE PROGRAM AS PERMITTED ABOVE, BE LIABLE TO YOU FOR DAMAGES,
+INCLUDING ANY GENERAL, SPECIAL, INCIDENTAL OR CONSEQUENTIAL DAMAGES ARISING
+OUT OF THE USE OR INABILITY TO USE THE PROGRAM (INCLUDING BUT NOT LIMITED
+TO LOSS OF DATA OR DATA BEING RENDERED INACCURATE OR LOSSES SUSTAINED BY
+YOU OR THIRD PARTIES OR A FAILURE OF THE PROGRAM TO OPERATE WITH ANY OTHER
+PROGRAMS), EVEN IF SUCH HOLDER OR OTHER PARTY HAS BEEN ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGES.
+
+                     END OF TERMS AND CONDITIONS
+
+            How to Apply These Terms to Your New Programs
+
+  If you develop a new program, and you want it to be of the greatest
+possible use to the public, the best way to achieve this is to make it
+free software which everyone can redistribute and change under these terms.
+
+  To do so, attach the following notices to the program.  It is safest
+to attach them to the start of each source file to most effectively
+convey the exclusion of warranty; and each file should have at least
+the "copyright" line and a pointer to where the full notice is found.
+
+    <one line to give the program's name and a brief idea of what it does.>
+    Copyright (C) <year>  <name of author>
+
+    This program is free software; you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation; either version 2 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License along
+    with this program; if not, write to the Free Software Foundation, Inc.,
+    51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+Also add information on how to contact you by electronic and paper mail.
+
+If the program is interactive, make it output a short notice like this
+when it starts in an interactive mode:
+
+    Gnomovision version 69, Copyright (C) year name of author
+    Gnomovision comes with ABSOLUTELY NO WARRANTY; for details type `show w'.
+    This is free software, and you are welcome to redistribute it
+    under certain conditions; type `show c' for details.
+
+The hypothetical commands `show w' and `show c' should show the appropriate
+parts of the General Public License.  Of course, the commands you use may
+be called something other than `show w' and `show c'; they could even be
+mouse-clicks or menu items--whatever suits your program.
+
+You should also get your employer (if you work as a programmer) or your
+school, if any, to sign a "copyright disclaimer" for the program, if
+necessary.  Here is a sample; alter the names:
+
+  Yoyodyne, Inc., hereby disclaims all copyright interest in the program
+  `Gnomovision' (which makes passes at compilers) written by James Hacker.
+
+  <signature of Ty Coon>, 1 April 1989
+  Ty Coon, President of Vice
+
+This General Public License does not permit incorporating your program into
+proprietary programs.  If your program is a subroutine library, you may
+consider it more useful to permit linking proprietary applications with the
+library.  If this is what you want to do, use the GNU Lesser General
+Public License instead of this License.
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/README.md ===
+# Lastty
+a Terminal
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/TODO.md ===
+### Phase 1: Core Foundation (Weeks 1-4)
+
+#### Project Setup
+
+- [x] Initialize Go module with proper structure
+- [x] Set up OpenGL context management (using go-gl/gl)
+- [x] Implement basic window creation (using go-gl/glfw)
+- [ ] Create mruby binding infrastructure
+- [ ] Set up build system and CI/CD
+
+#### Terminal Parser
+
+- [ ] Implement VT100/ANSI escape sequence parser
+- [ ] Create terminal state machine
+- [ ] Build character grid data structure
+- [ ] Implement scrollback buffer
+- [ ] Add basic color support
+
+#### Basic Rendering
+
+- [ ] OpenGL renderer initialization
+- [ ] Text rendering pipeline (bitmap fonts initially)
+- [ ] Color rendering system
+- [ ] Basic cursor implementation
+- [ ] Performance profiling setup
+
+#### Process Integration
+
+- [ ] PTY (pseudo-terminal) implementation
+- [ ] Process spawning and management
+- [ ] Basic I/O handling
+- [ ] Signal handling
+- [ ] Cross-platform compatibility layer
+
+### Phase 2: Advanced Rendering (Weeks 5-8)
+
+#### Font Engine
+
+- [ ] TrueType font loading (using freetype)
+- [ ] Glyph atlas generation and management
+- [ ] Font metrics calculation
+- [ ] Basic ligature support framework
+
+#### GPU Optimization
+
+- [ ] Vertex buffer optimization
+- [ ] Texture atlas for glyphs
+- [ ] Shader optimization for text rendering
+- [ ] Double buffering implementation
+- [ ] FPS monitoring and optimization
+
+#### Advanced Text Features
+
+- [ ] Full ligature support (OpenType features)
+- [ ] Multi-codepoint character handling
+- [ ] Emoji rendering support
+- [ ] Font fallback system
+- [ ] Text selection and copying
+
+#### Color & Themes
+
+- [ ] True color (24-bit) support
+- [ ] Theme loading system
+- [ ] Dynamic color changing
+- [ ] Color scheme validation
+- [ ] Default theme collection
+
+### Phase 3: User Interface (Weeks 9-12)
+
+#### Tab Management
+
+- [ ] Tab bar rendering
+- [ ] Tab creation/destruction
+- [ ] Tab switching logic
+- [ ] Tab drag-and-drop reordering
+- [ ] Tab title management
+
+#### Split Panes
+
+- [ ] Pane splitting algorithms
+- [ ] Pane resize handling
+- [ ] Focus management system
+- [ ] Pane border rendering
+- [ ] Keyboard pane navigation
+
+#### Input Handling
+
+- [ ] Comprehensive key binding system
+- [ ] Mouse event handling
+- [ ] Clipboard integration
+- [ ] Context menu implementation
+- [ ] Touch/trackpad gesture support
+
+#### Window Management
+
+- [ ] Window state management
+- [ ] Fullscreen mode
+- [ ] Window transparency
+- [ ] Multi-monitor support
+- [ ] System integration (dock, taskbar)
+
+### Phase 4: Ruby Integration (Weeks 13-16)
+
+#### mruby Setup
+
+- [ ] Embed mruby runtime
+- [ ] Create Go-Ruby binding layer
+- [ ] Implement configuration loading
+- [ ] Basic Ruby API framework
+- [ ] Error handling and debugging
+
+#### Configuration System
+
+- [ ] Ruby-based configuration parser
+- [ ] Hot-reloading configuration
+- [ ] Configuration validation
+- [ ] Default configuration generation
+- [ ] Migration system for config changes
+
+#### Event System
+
+- [ ] Ruby event binding framework
+- [ ] Terminal event propagation
+- [ ] Custom event types
+- [ ] Event filtering and processing
+- [ ] Performance optimization for events
+
+#### Plugin Architecture
+
+- [ ] Plugin loading system
+- [ ] Plugin API definition
+- [ ] Plugin isolation and security
+- [ ] Plugin dependency management
+- [ ] Plugin distribution mechanism
+
+### Phase 5: Advanced Features (Weeks 17-20)
+
+#### Image Support
+
+- [ ] Image protocol implementations
+- [ ] GPU texture management for images
+- [ ] Image caching system
+- [ ] Image format support
+- [ ] Performance optimization
+
+#### Hyperlink Support
+
+- [ ] OSC 8 hyperlink parsing
+- [ ] URL auto-detection
+- [ ] Link rendering (underlines, hover effects)
+- [ ] Click handling and actions
+- [ ] Custom link pattern support
+
+#### SSH Integration
+
+- [ ] SSH client implementation
+- [ ] Connection management
+- [ ] Key authentication
+- [ ] Connection profiles
+- [ ] Multiplexing support
+
+#### Shell Integration
+
+- [ ] Shell prompt integration
+- [ ] Directory tracking
+- [ ] Command completion hints
+- [ ] Exit status indication
+- [ ] Shell-specific optimizations
+
+### Phase 6: Polish & Performance (Weeks 21-24)
+
+#### Performance Optimization
+
+- [ ] Memory usage optimization
+- [ ] CPU usage profiling and optimization
+- [ ] GPU resource management
+- [ ] Startup time optimization
+- [ ] Large buffer handling
+
+#### Accessibility & UX
+
+- [ ] Screen reader support
+- [ ] High contrast themes
+- [ ] Font scaling for accessibility
+- [ ] Keyboard-only navigation
+- [ ] Color blind friendly themes
+
+#### Testing & Quality
+
+- [ ] Comprehensive test suite
+- [ ] Performance benchmarks
+- [ ] Memory leak detection
+- [ ] Cross-platform testing
+- [ ] User acceptance testing
+
+#### Documentation & Release
+
+- [ ] User documentation
+- [ ] API documentation
+- [ ] Plugin development guide
+- [ ] Performance tuning guide
+- [ ] Release preparation
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/cmd/lastty/main.go ===
+package main
+
+import (
+	"log"
+	"time"
+
+	"github.com/t0nylombardi/lastty/internal/renderer"
+)
+
+func main() {
+	ctx, err := renderer.NewOpenGLContext(800, 600, "Lastty Terminal")
+	if err != nil {
+		log.Fatalln("Failed to create OpenGL context:", err)
+	}
+	defer ctx.Destroy()
+
+	for !ctx.ShouldClose() {
+		// Here we'll later clear buffers and render
+		ctx.SwapBuffers()
+		ctx.PollEvents()
+		time.Sleep(16 * time.Millisecond) // ~60 FPS
+	}
+}
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/go.mod ===
+module github.com/t0nylombardi/lastty
+
+go 1.25
+
+require (
+	github.com/go-gl/gl v0.0.0-20231021071112-07e5d0ea2e71
+	github.com/go-gl/glfw/v3.3/glfw v0.0.0-20250301202403-da16c1255728
+)
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/go.sum ===
+github.com/go-gl/gl v0.0.0-20231021071112-07e5d0ea2e71 h1:5BVwOaUSBTlVZowGO6VZGw2H/zl9nrd3eCZfYV+NfQA=
+github.com/go-gl/gl v0.0.0-20231021071112-07e5d0ea2e71/go.mod h1:9YTyiznxEY1fVinfM7RvRcjRHbw2xLBJ3AAGIT0I4Nw=
+github.com/go-gl/glfw/v3.3/glfw v0.0.0-20250301202403-da16c1255728 h1:RkGhqHxEVAvPM0/R+8g7XRwQnHatO0KAuVcwHo8q9W8=
+github.com/go-gl/glfw/v3.3/glfw v0.0.0-20250301202403-da16c1255728/go.mod h1:SyRD8YfuKk+ZXlDqYiqe1qMSqjNgtHzBTG810KUagMc=
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/internal/config/parser.go ===
+// lastty/internal/config/parser.go
+package config
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/internal/config/ruby.go ===
+// lastty/internal/config/ruby.go
+package config
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/internal/renderer/font.go ===
+// lastty/internal/renderer/font.go
+package renderer
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/internal/renderer/opengl.go ===
+package renderer
+
+import (
+    "fmt"
+    "runtime"
+
+    "github.com/go-gl/gl/v4.1-core/gl"
+    "github.com/go-gl/glfw/v3.3/glfw"
+)
+
+type OpenGLContext struct {
+    window *glfw.Window
+}
+
+// Ensure OpenGL calls happen on main thread
+func init() {
+    runtime.LockOSThread()
+}
+
+func NewOpenGLContext(width, height int, title string) (*OpenGLContext, error) {
+    if err := glfw.Init(); err != nil {
+        return nil, fmt.Errorf("failed to initialize glfw: %w", err)
+    }
+
+    // Request OpenGL 4.1 Core Profile
+    glfw.WindowHint(glfw.ContextVersionMajor, 4)
+    glfw.WindowHint(glfw.ContextVersionMinor, 1)
+    glfw.WindowHint(glfw.OpenGLProfile, glfw.OpenGLCoreProfile)
+    glfw.WindowHint(glfw.OpenGLForwardCompatible, glfw.True) // for macOS
+
+    window, err := glfw.CreateWindow(width, height, title, nil, nil)
+    if err != nil {
+        return nil, fmt.Errorf("failed to create window: %w", err)
+    }
+
+    window.MakeContextCurrent()
+
+    if err := gl.Init(); err != nil {
+        return nil, fmt.Errorf("failed to initialize gl: %w", err)
+    }
+
+    version := gl.GoStr(gl.GetString(gl.VERSION))
+    fmt.Println("OpenGL version:", version)
+
+    return &OpenGLContext{window: window}, nil
+}
+
+func (ctx *OpenGLContext) ShouldClose() bool {
+    return ctx.window.ShouldClose()
+}
+
+func (ctx *OpenGLContext) SwapBuffers() {
+    ctx.window.SwapBuffers()
+}
+
+func (ctx *OpenGLContext) PollEvents() {
+    glfw.PollEvents()
+}
+
+func (ctx *OpenGLContext) Destroy() {
+    ctx.window.Destroy()
+    glfw.Terminate()
+}
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/internal/renderer/text.go ===
+// lastty/internal/renderer/text.go
+package renderer
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/internal/ruby/api.go ===
+// lastty/internal/ruby/api.go
+package ruby
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/internal/ruby/bindings.go ===
+// lastty/internal/ruby/bindings.go
+package ruby
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/internal/ruby/runtime.go ===
+// lastty/internal/ruby/runtime.go
+package ruby
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/internal/terminal/emulator.go ===
+// lastty/internal/terminal/emulator.go
+package terminal
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/internal/terminal/parser.go ===
+// lastty/internal/terminal/parser.go
+package terminal
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/internal/terminal/pty.go ===
+// lastty/internal/terminal/pty.go
+package terminal
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/internal/ui/panes.go ===
+// lastty/internal/ui/panes.go
+package ui
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/internal/ui/tabs.go ===
+// lastty/internal/ui/tabs.go
+package ui
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/internal/ui/window.go ===
+// lastty/internal/ui/window.go
+package ui
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/pkg/lastty/api.go ===
+// lastty/pkg/rubyterm/api.go
+package lastty
+
+
+=== /Users/t0nylombardi/dev/t0nylombardi/Lastty/setup.sh ===
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Root directory
+PROJECT="lastty"
+
+# Directory structure
+DIRS=(
+  "$PROJECT/cmd/rubyterm"
+  "$PROJECT/internal/config"
+  "$PROJECT/internal/renderer/shaders"
+  "$PROJECT/internal/terminal"
+  "$PROJECT/internal/ui"
+  "$PROJECT/internal/ruby"
+  "$PROJECT/pkg/rubyterm"
+  "$PROJECT/assets/shaders"
+  "$PROJECT/assets/themes"
+  "$PROJECT/assets/fonts"
+  "$PROJECT/examples/config"
+  "$PROJECT/docs"
+  "$PROJECT/scripts"
+)
+
+# Files to create
+FILES=(
+  "$PROJECT/cmd/rubyterm/main.go"
+  "$PROJECT/internal/config/parser.go"
+  "$PROJECT/internal/config/ruby.go"
+  "$PROJECT/internal/renderer/opengl.go"
+  "$PROJECT/internal/renderer/font.go"
+  "$PROJECT/internal/renderer/text.go"
+  "$PROJECT/internal/terminal/emulator.go"
+  "$PROJECT/internal/terminal/parser.go"
+  "$PROJECT/internal/terminal/pty.go"
+  "$PROJECT/internal/ui/window.go"
+  "$PROJECT/internal/ui/tabs.go"
+  "$PROJECT/internal/ui/panes.go"
+  "$PROJECT/internal/ruby/runtime.go"
+  "$PROJECT/internal/ruby/bindings.go"
+  "$PROJECT/internal/ruby/api.go"
+  "$PROJECT/pkg/rubyterm/api.go"
+)
+
+echo "Creating project directories..."
+for dir in "${DIRS[@]}"; do
+  mkdir -p "$dir"
+done
+
+echo "Creating files..."
+for file in "${FILES[@]}"; do
+  if [[ ! -f "$file" ]]; then
+    touch "$file"
+    echo "// $file" >> "$file"
+  fi
+done
+
+echo "âœ… Lastty project structure created successfully."
+
